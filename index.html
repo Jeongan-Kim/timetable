@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#18191D" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="수업시간표" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%2318191D'/%3E%3Crect x='76' y='96' width='360' height='320' rx='36' fill='%2323252C' stroke='%233A3D4A' stroke-width='12'/%3E%3Crect x='76' y='96' width='360' height='76' rx='36' fill='%2360A5FA'/%3E%3Crect x='124' y='212' width='116' height='64' rx='14' fill='%23E598AE'/%3E%3Crect x='272' y='212' width='116' height='96' rx='14' fill='%2388D4B8'/%3E%3Crect x='124' y='304' width='116' height='76' rx='14' fill='%23E6C245'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%2318191D'/%3E%3Crect x='76' y='96' width='360' height='320' rx='36' fill='%2323252C' stroke='%233A3D4A' stroke-width='12'/%3E%3Crect x='76' y='96' width='360' height='76' rx='36' fill='%2360A5FA'/%3E%3Crect x='124' y='212' width='116' height='64' rx='14' fill='%23E598AE'/%3E%3Crect x='272' y='212' width='116' height='96' rx='14' fill='%2388D4B8'/%3E%3Crect x='124' y='304' width='116' height='76' rx='14' fill='%23E6C245'/%3E%3C/svg%3E" />
+  <title>수업시간표</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #141519;
+      color: #f3f4f6;
+      margin: 0;
+      padding: 0;
+      overscroll-behavior-y: contain;
+    }
+
+    /* 커스텀 스크롤바 */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #1e1f24;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #383b46;
+      border-radius: 9999px;
+    }
+
+    /* 시간표 그리드 레이아웃 */
+    .timetable-grid {
+      display: grid;
+      grid-template-columns: 46px repeat(7, minmax(0, 1fr));
+    }
+
+    .timetable-grid-today {
+      display: grid;
+      grid-template-columns: 54px minmax(0, 1fr);
+    }
+
+    /* 미세한 셀 호버 효과 */
+    .grid-cell:hover {
+      background-color: rgba(255, 255, 255, 0.04);
+    }
+
+    /* 일정 블록 애니메이션 */
+    .class-block {
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .class-block:active {
+      transform: scale(0.97);
+      filter: brightness(0.95);
+    }
+
+    /* 모달 페이드인 */
+    @keyframes modalPop {
+      from {
+        opacity: 0;
+        transform: scale(0.95) translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+    .modal-animate {
+      animation: modalPop 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start sm:py-4">
+
+  <!-- 메인 앱 컨테이너 (위젯/모바일 비율 최적화) -->
+  <div id="app-container" class="w-full max-w-[520px] bg-[#1e1f24] sm:rounded-2xl shadow-2xl border-x sm:border border-[#2c2e37] flex flex-col min-h-screen sm:min-h-[820px] overflow-hidden">
+    
+    <!-- 상단 헤더 (스크린샷 스타일 재현) -->
+    <header class="px-3.5 py-2.5 bg-[#1e1f24] border-b border-[#2a2c34] flex items-center justify-between gap-2 sticky top-0 z-30">
+      <div class="flex items-center gap-2">
+        <button id="btn-home" title="오늘로 스크롤" class="p-1.5 rounded-lg text-gray-200 hover:bg-[#2a2c34] active:scale-95 transition">
+          <!-- 홈 아이콘 -->
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z" />
+          </svg>
+        </button>
+        <h1 class="text-[16px] font-bold tracking-tight text-white">수업시간표</h1>
+      </div>
+
+      <!-- 우측 컨트롤 버튼 그룹 -->
+      <div class="flex items-center gap-1.5">
+        <!-- 오늘 / 주간 전환 토글 -->
+        <div class="flex items-center bg-[#282a32] p-0.5 rounded-lg text-xs font-medium">
+          <button id="view-today" class="px-2.5 py-1 rounded-md text-gray-400 hover:text-white transition">오늘</button>
+          <button id="view-week" class="px-2.5 py-1 rounded-md bg-[#3c3f4b] text-white shadow-sm transition">주간</button>
+        </div>
+
+        <!-- 일정 추가 버튼 -->
+        <button id="btn-add-quick" title="수업 추가" class="p-1.5 rounded-lg text-gray-200 hover:bg-[#2a2c34] active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+        </button>
+
+        <!-- 위젯/앱 안내 버튼 -->
+        <button id="btn-widget-guide" title="위젯 및 앱 설치 안내" class="p-1.5 rounded-lg text-blue-400 hover:bg-[#2a2c34] active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+          </svg>
+        </button>
+
+        <!-- 설정 / 백업 메뉴 버튼 -->
+        <button id="btn-settings" title="설정 및 백업" class="p-1.5 rounded-lg text-gray-200 hover:bg-[#2a2c34] active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 요일 헤더 영역 -->
+    <div id="day-header-container" class="bg-[#1e1f24] border-b border-[#2a2c34] sticky top-[49px] z-20">
+      <!-- JS로 동적 렌더링 -->
+    </div>
+
+    <!-- 메인 시간표 그리드 스크롤 영역 -->
+    <div id="grid-scroll-area" class="flex-1 overflow-y-auto relative select-none">
+      <div id="timetable-body" class="relative">
+        <!-- JS로 동적 렌더링 -->
+      </div>
+    </div>
+
+    <!-- 하단 미니 상태바 -->
+    <footer class="px-3.5 py-2 bg-[#1a1b20] border-t border-[#2a2c34] flex items-center justify-between text-[11px] text-gray-400">
+      <span>칸을 터치해 추가 · 일정을 눌러 수정/삭제</span>
+      <span id="save-indicator" class="text-emerald-400/90 font-medium">● 기기 자동 저장됨</span>
+    </footer>
+  </div>
+
+  <!-- 토스트 메시지 -->
+  <div id="toast" class="fixed bottom-12 left-1/2 -translate-x-1/2 bg-[#2d3039] text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg border border-[#3f4350] opacity-0 pointer-events-none transition-opacity duration-200 z-50">
+    저장되었습니다
+  </div>
+
+  <!-- 1. 수업 추가/수정 모달 -->
+  <div id="class-modal" class="fixed inset-0 bg-black/70 backdrop-blur-[2px] hidden items-center justify-center p-4 z-50">
+    <div class="bg-[#23252c] border border-[#343742] rounded-2xl w-full max-w-[380px] p-5 shadow-2xl modal-animate">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="modal-title" class="text-base font-bold text-white">수업 추가</h2>
+        <button id="close-class-modal" class="text-gray-400 hover:text-white p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="class-form" class="space-y-4">
+        <input type="hidden" id="edit-id" />
+
+        <!-- 학생 / 수업명 -->
+        <div>
+          <label class="block text-xs font-medium text-gray-300 mb-1.5">이름 또는 수업명</label>
+          <input type="text" id="input-name" required placeholder="예: 이효민, 영어회화" 
+                 class="w-full bg-[#1a1b20] border border-[#343742] focus:border-blue-400 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 outline-none transition" />
+        </div>
+
+        <!-- 요일 및 시작 시간 -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1.5">요일</label>
+            <select id="input-day" class="w-full bg-[#1a1b20] border border-[#343742] focus:border-blue-400 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+              <option value="0">월요일</option>
+              <option value="1">화요일</option>
+              <option value="2">수요일</option>
+              <option value="3">목요일</option>
+              <option value="4">금요일</option>
+              <option value="5">토요일</option>
+              <option value="6">일요일</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1.5">시작 시간</label>
+            <select id="input-start" class="w-full bg-[#1a1b20] border border-[#343742] focus:border-blue-400 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+              <!-- JS로 옵션 채움 -->
+            </select>
+          </div>
+        </div>
+
+        <!-- 수업 길이 (30분 단위) -->
+        <div>
+          <label class="block text-xs font-medium text-gray-300 mb-1.5">수업 시간 (길이)</label>
+          <div class="grid grid-cols-4 gap-2" id="duration-selector">
+            <button type="button" data-dur="1" class="dur-btn py-2 rounded-xl text-xs font-medium bg-[#1a1b20] border border-[#343742] text-gray-300">30분</button>
+            <button type="button" data-dur="2" class="dur-btn py-2 rounded-xl text-xs font-medium bg-blue-500/20 border border-blue-400 text-blue-300">1시간</button>
+            <button type="button" data-dur="3" class="dur-btn py-2 rounded-xl text-xs font-medium bg-[#1a1b20] border border-[#343742] text-gray-300">1시간 30분</button>
+            <button type="button" data-dur="4" class="dur-btn py-2 rounded-xl text-xs font-medium bg-[#1a1b20] border border-[#343742] text-gray-300">2시간</button>
+          </div>
+        <!-- 파스텔 색상 선택 (20색 5x4 그리드) -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="block text-xs font-medium text-gray-300">블록 색상 (20색)</label>
+            <span id="selected-color-name" class="text-[11px] text-gray-400 font-medium">로즈 핑크</span>
+          </div>
+          <div id="color-palette" class="grid grid-cols-5 gap-2">
+            <!-- JS로 색상 버튼 생성 -->
+          </div>
+          <input type="hidden" id="input-color" value="#E598AE" />
+        </div>
+
+        <!-- 메모 (선택) -->
+        <div>
+          <label class="block text-xs font-medium text-gray-300 mb-1.5">메모 (선택)</label>
+          <input type="text" id="input-memo" placeholder="교재, 강의실, 특이사항 등" 
+                 class="w-full bg-[#1a1b20] border border-[#343742] focus:border-blue-400 rounded-xl px-3.5 py-2 text-xs text-white placeholder-gray-500 outline-none transition" />
+        </div>
+
+        <!-- 하단 버튼 -->
+        <div class="flex items-center gap-2 pt-2">
+          <button type="button" id="btn-delete-class" class="hidden px-3.5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-xs font-semibold transition">
+            삭제
+          </button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-600 text-white text-sm font-semibold shadow-md transition">
+            저장하기
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. 설정 / 백업 / 초기화 모달 -->
+  <div id="settings-modal" class="fixed inset-0 bg-black/70 backdrop-blur-[2px] hidden items-center justify-center p-4 z-50">
+    <div class="bg-[#23252c] border border-[#343742] rounded-2xl w-full max-w-[380px] p-5 shadow-2xl modal-animate">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-bold text-white">시간표 설정 및 백업</h2>
+        <button id="close-settings-modal" class="text-gray-400 hover:text-white p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="space-y-4">
+        <!-- 시간 범위 설정 -->
+        <div class="bg-[#1a1b20] p-3.5 rounded-xl border border-[#2f323d]">
+          <div class="text-xs font-semibold text-gray-200 mb-2">표시 시간대 범위</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="range-afternoon" class="py-2 px-3 rounded-lg text-xs font-medium border transition">
+              오후 12:00 ~ 00:30<br/><span class="text-[10px] opacity-75">(기본 스크린샷 모드)</span>
+            </button>
+            <button type="button" id="range-fullday" class="py-2 px-3 rounded-lg text-xs font-medium border transition">
+              오전 08:00 ~ 00:30<br/><span class="text-[10px] opacity-75">(종일 확장 모드)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- JSON 백업 및 복원 -->
+        <div class="bg-[#1a1b20] p-3.5 rounded-xl border border-[#2f323d] space-y-2.5">
+          <div class="text-xs font-semibold text-gray-200">데이터 백업 / 불러오기</div>
+          <p class="text-[11px] text-gray-400 leading-relaxed">
+            모든 시간표는 현재 기기 브라우저에 자동 저장됩니다. 기기를 변경할 때 백업 코드를 복사해 두세요.
+          </p>
+          <div class="flex gap-2">
+            <button id="btn-export-json" class="flex-1 py-2 rounded-lg bg-[#2c2f3a] hover:bg-[#363a47] text-xs font-medium text-white transition">
+              백업 코드 복사
+            </button>
+            <button id="btn-toggle-import" class="flex-1 py-2 rounded-lg bg-[#2c2f3a] hover:bg-[#363a47] text-xs font-medium text-white transition">
+              백업 코드 붙여넣기
+            </button>
+          </div>
+          <div id="import-box" class="hidden pt-2 space-y-2">
+            <textarea id="import-textarea" rows="3" placeholder="복사해 둔 백업 코드를 여기에 붙여넣으세요..." class="w-full bg-[#141519] border border-[#343742] rounded-lg p-2 text-xs text-gray-200 outline-none"></textarea>
+            <button id="btn-apply-import" class="w-full py-2 rounded-lg bg-blue-500 hover:bg-blue-600 text-xs font-semibold text-white">
+              시간표 복원하기
+            </button>
+          </div>
+        </div>
+
+        <!-- 초기화 영역 -->
+        <div class="pt-1 flex gap-2">
+          <button id="btn-reset-sample" class="flex-1 py-2.5 rounded-xl bg-[#2a2c34] hover:bg-[#343742] text-xs font-medium text-gray-300 transition">
+            예시 시간표로 복구
+          </button>
+          <button id="btn-clear-all" class="flex-1 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-xs font-medium text-rose-400 transition">
+            전체 비우기
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 위젯 및 홈 화면 앱 추가 안내 모달 -->
+  <div id="widget-modal" class="fixed inset-0 bg-black/70 backdrop-blur-[2px] hidden items-center justify-center p-4 z-50">
+    <div class="bg-[#23252c] border border-[#343742] rounded-2xl w-full max-w-[400px] p-5 shadow-2xl modal-animate max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-bold text-white">📱 광고 없는 앱 & 위젯으로 쓰는 법</h2>
+        <button id="close-widget-modal" class="text-gray-400 hover:text-white p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="space-y-3.5 text-xs text-gray-300 leading-relaxed">
+        <div class="bg-[#1a1b20] p-3.5 rounded-xl border border-[#2f323d]">
+          <div class="font-bold text-blue-400 mb-1">1. 일반 어플처럼 홈 화면에 설치하기 (추천)</div>
+          <p class="text-gray-400">
+            • <b>갤럭시 (삼성 인터넷 / 크롬):</b> 우측 하단 또는 상단 메뉴 <span class="text-white font-semibold">[≡] 또는 [⋮] → [현재 페이지 추가] → [홈 화면]</span>을 누르면 광고 없는 전용 앱 아이콘이 생성됩니다.<br/>
+            • <b>아이폰 (Safari):</b> 하단 <span class="text-white font-semibold">[공유 버튼] → [홈 화면에 추가]</span>를 누르면 전체화면 앱으로 실행됩니다.
+          </p>
+        </div>
+
+        <div class="bg-[#1a1b20] p-3.5 rounded-xl border border-[#2f323d]">
+          <div class="font-bold text-emerald-400 mb-1">2. 바탕화면 위젯처럼 띄워두고 쓰기</div>
+          <p class="text-gray-400">
+            • <b>갤럭시 팝업 보기 / 분할 화면:</b> 앱으로 실행 후 최근 앱 버튼에서 아이콘을 길게 눌러 <span class="text-white font-semibold">[팝업 화면으로 보기]</span>를 선택하면 바탕화면 위에 바로 띄울 수 있습니다.<br/>
+            • <b>웹 위젯 앱 활용:</b> 플레이스토어에서 무료 <b>'Web Widget'</b> 또는 <b>'Hermit'</b> 앱을 설치해 이 페이지 주소를 연결하면 바탕화면 크기에 맞춰 실시간으로 보이는 위젯으로 배치할 수 있습니다.
+          </p>
+        </div>
+
+        <div class="bg-[#1a1b20] p-3 rounded-xl border border-[#2f323d] text-[11px] text-gray-400">
+          💡 <b>팁:</b> 이 HTML 파일을 휴대폰에 저장해 두거나 개인 웹 공간(GitHub Pages, Netlify 등)에 올려두면 평생 광고 없이 나만의 시간표로 쓸 수 있습니다.
+        </div>
+
+        <button id="btn-close-guide-confirm" class="w-full py-2.5 rounded-xl bg-blue-500 hover:bg-blue-600 text-white font-semibold text-sm transition">
+          확인했어요
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 커스텀 확인 대화상자 (alert/confirm 대체) -->
+  <div id="confirm-modal" class="fixed inset-0 bg-black/75 hidden items-center justify-center p-4 z-50">
+    <div class="bg-[#23252c] border border-[#343742] rounded-2xl w-full max-w-[320px] p-5 shadow-2xl modal-animate text-center">
+      <p id="confirm-message" class="text-sm text-gray-200 font-medium mb-4 leading-relaxed">정말 초기화하시겠습니까?</p>
+      <div class="flex gap-2">
+        <button id="confirm-cancel" class="flex-1 py-2 rounded-xl bg-[#2d3039] text-xs font-semibold text-gray-300">취소</button>
+        <button id="confirm-ok" class="flex-1 py-2 rounded-xl bg-rose-500 text-xs font-semibold text-white">확인</button>
+    // 1. 확실히 구분되는 20가지 고대비 파스텔/뮤트 색상 팔레트 (5x4 그리드)
+    const COLOR_PALETTE = [
+      { name: '로즈 핑크', hex: '#E598AE' },      // 1. Rose Pink (이효민)
+      { name: '소프트 코랄', hex: '#F28B82' },    // 2. Soft Coral
+      { name: '피치 오렌지', hex: '#F6AD7B' },    // 3. Peach Orange
+      { name: '웜 앰버', hex: '#E6C245' },        // 4. Warm Amber (박세인)
+      { name: '레몬 옐로우', hex: '#EAE85B' },    // 5. Lemon Yellow (장서하)
+
+      { name: '라임 그린', hex: '#B5E063' },      // 6. Lime Green
+      { name: '민트 그린', hex: '#88D4B8' },      // 7. Mint Green (인선우)
+      { name: '세이지 그린', hex: '#94C97E' },    // 8. Sage Green (이승미)
+      { name: '틸 청록', hex: '#5BC0BE' },        // 9. Teal
+      { name: '아이스 시안', hex: '#7AD7F0' },    // 10. Ice Cyan
+
+      { name: '스카이 블루', hex: '#6DA4E8' },    // 11. Sky Blue (강비단)
+      { name: '페리윙클', hex: '#9390E0' },      // 12. Periwinkle Blue (나혜윤)
+      { name: '라벤더 퍼플', hex: '#C29EE0' },    // 13. Lavender Purple (이우연)
+      { name: '오키드 바이올렛', hex: '#D88CE0' },// 14. Orchid Violet
+      { name: '마젠타 핑크', hex: '#EC7BB8' },    // 15. Magenta Pink
+
+      { name: '더스티 로즈', hex: '#D9A7A0' },    // 16. Dusty Rose (서가은)
+      { name: '테라코타', hex: '#D98A6C' },       // 17. Terracotta
+      { name: '웜 샌드', hex: '#DEC99B' },        // 18. Warm Sand
+      { name: '올리브 그린', hex: '#B2BA6B' },    // 19. Olive
+      { name: '슬레이트 블루', hex: '#B8C4D0' }   // 20. Slate Blue (도현/효민/서하)
+    ];
+
+    const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
+
+    // 시간 슬롯 정의 (분 단위: 08:00 = 480, 12:00 = 720, 자정 00:00 = 1440, 00:30 = 1470)
+    // 스크린샷 표시 방식: 12:00, 12:30, 01:00 ... 11:30, 00:00, 00:30
+    function formatSlotLabel(totalMinutes) {
+      const normalized = totalMinutes % 1440;
+      let hour = Math.floor(normalized / 60);
+      const min = normalized % 60;
+
+      // 스크린샷처럼 오후 1시~11시를 01:00 ~ 11:00 형식으로 표기 (12:00과 00:00 유지)
+      if (hour > 12) {
+        hour = hour - 12;
+      }
+      const hh = String(hour).padStart(2, '0');
+      const mm = String(min).padStart(2, '0');
+      return `${hh}:${mm}`;
+    }
+
+    // 스크린샷에 있는 초기 수업 데이터
+    const SAMPLE_CLASSES = [
+      // 월 (day: 0)
+      { id: 'c1', day: 0, startMin: 15 * 60, duration: 3, name: '이효민', color: '#E598AE', memo: '' },
+      { id: 'c2', day: 0, startMin: 17 * 60 + 30, duration: 3, name: '인선우', color: '#88D4B8', memo: '' },
+      { id: 'c3', day: 0, startMin: 20 * 60, duration: 2, name: '나혜윤', color: '#9390E0', memo: '' },
+
+      // 화 (day: 1)
+      { id: 'c4', day: 1, startMin: 17 * 60, duration: 2, name: '이승미', color: '#94C97E', memo: '' },
+      { id: 'c5', day: 1, startMin: 18 * 60, duration: 3, name: '박세인', color: '#E6C245', memo: '' },
+      { id: 'c6', day: 1, startMin: 21 * 60, duration: 2, name: '서가은', color: '#D9A7A0', memo: '' },
+      { id: 'c7', day: 1, startMin: 24 * 60, duration: 2, name: '장서하', color: '#EAE85B', memo: '' },
+
+      // 수 (day: 2)
+      { id: 'c8', day: 2, startMin: 15 * 60 + 30, duration: 2, name: '이효민', color: '#E598AE', memo: '' },
+      { id: 'c9', day: 2, startMin: 17 * 60 + 30, duration: 3, name: '도현', color: '#B8C4D0', memo: '' },
+      { id: 'c10', day: 2, startMin: 19 * 60, duration: 3, name: '강비단', color: '#6DA4E8', memo: '' },
+      { id: 'c11', day: 2, startMin: 20 * 60 + 30, duration: 2, name: '나혜윤', color: '#9390E0', memo: '' },
+
+      // 목 (day: 3)
+      { id: 'c12', day: 3, startMin: 18 * 60, duration: 3, name: '박세인', color: '#E6C245', memo: '' },
+      { id: 'c13', day: 3, startMin: 19 * 60 + 30, duration: 3, name: '도현', color: '#B8C4D0', memo: '' },
+
+      // 금 (day: 4)
+      { id: 'c14', day: 4, startMin: 18 * 60, duration: 2, name: '이우연', color: '#C29EE0', memo: '' },
+      { id: 'c15', day: 4, startMin: 19 * 60, duration: 3, name: '강비단', color: '#6DA4E8', memo: '' },
+      { id: 'c16', day: 4, startMin: 20 * 60 + 30, duration: 2, name: '이승미', color: '#94C97E', memo: '' },
+      { id: 'c17', day: 4, startMin: 21 * 60 + 30, duration: 2, name: '서가은', color: '#D9A7A0', memo: '' },
+      { id: 'c18', day: 4, startMin: 24 * 60, duration: 2, name: '장서하', color: '#EAE85B', memo: '' },
+
+      // 토 (day: 5)
+      { id: 'c19', day: 5, startMin: 19 * 60, duration: 3, name: '도현', color: '#B8C4D0', memo: '' },
+
+      // 일 (day: 6)
+      { id: 'c20', day: 6, startMin: 18 * 60 + 30, duration: 3, name: '효민', color: '#B8C4D0', memo: '' },
+      { id: 'c21', day: 6, startMin: 20 * 60, duration: 2, name: '서하', color: '#B8C4D0', memo: '' },
+      { id: 'c22', day: 6, startMin: 21 * 60, duration: 3, name: '이우연', color: '#C29EE0', memo: '' }
+    ];
+
+    // 앱 상태 관리
+    const STORAGE_KEY = 'my_personal_timetable_v1';
+    const SETTINGS_KEY = 'my_personal_timetable_settings_v1';
+
+    let state = {
+      classes: [],
+      viewMode: 'week', // 'week' | 'today'
+      selectedDay: getTodayIndex(), // 0(월) ~ 6(일)
+      rangeMode: 'afternoon' // 'afternoon' (12:00~00:30) | 'fullday' (08:00~00:30)
+    };
+
+    // 오늘 요일 인덱스 반환 (월=0 ... 일=6)
+    function getTodayIndex() {
+      const jsDay = new Date().getDay(); // 0(일) ~ 6(토)
+      return jsDay === 0 ? 6 : jsDay - 1;
+    }
+
+    // 현재 시각 분 단위 반환 (자정 넘어 00:00~00:59는 1440+분 으로 처리)
+    function getCurrentTimelineMinutes() {
+      const now = new Date();
+      let h = now.getHours();
+      const m = now.getMinutes();
+      if (h === 0) h = 24;
+      return h * 60 + m;
+    }
+
+    // 로컬 스토리지 로드
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          state.classes = JSON.parse(saved);
+        } else {
+          state.classes = JSON.parse(JSON.stringify(SAMPLE_CLASSES));
+          saveClasses();
+        }
+
+        const savedSettings = localStorage.getItem(SETTINGS_KEY);
+        if (savedSettings) {
+          const parsed = JSON.parse(savedSettings);
+          if (parsed.rangeMode) state.rangeMode = parsed.rangeMode;
+        }
+      } catch (e) {
+        console.error('데이터 로드 오류:', e);
+        state.classes = JSON.parse(JSON.stringify(SAMPLE_CLASSES));
+      }
+    }
+
+    function saveClasses() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.classes));
+        showToast('저장되었습니다');
+      } catch (e) {
+        showToast('저장에 실패했습니다');
+      }
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rangeMode: state.rangeMode }));
+      } catch (e) {}
+    }
+
+    // 토스트 알림 표시
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0');
+      }, 1800);
+    }
+
+    // 시간 슬롯 배열 생성
+    function getTimeSlots() {
+      const start = state.rangeMode === 'fullday' ? 8 * 60 : 12 * 60;
+      const end = 24 * 60 + 30; // 00:30 포함 (마지막 슬롯 시작 시간 00:30 -> 01:00 종료)
+      const slots = [];
+      for (let t = start; t <= end; t += 30) {
+        slots.push(t);
+      }
+      return slots;
+    }
+
+    // 요일 헤더 렌더링
+    function renderDayHeaders() {
+      const container = document.getElementById('day-header-container');
+      const todayIdx = getTodayIndex();
+
+      if (state.viewMode === 'today') {
+        const d = state.selectedDay;
+        const isToday = d === todayIdx;
+        container.innerHTML = `
+          <div class="timetable-grid-today items-center py-2 px-1">
+            <div class="text-center text-[11px] text-gray-500 font-medium">시간</div>
+            <div class="flex items-center justify-between px-3">
+              <button id="prev-day-btn" class="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-[#2a2c34]">◀</button>
+              <div class="flex items-center gap-2">
+                <span class="px-3 py-0.5 rounded-full text-xs font-bold ${isToday ? 'bg-[#60a5fa] text-[#111827]' : 'bg-[#2f323d] text-white'}">
+                  ${DAYS[d]}요일
+                </span>
+                ${isToday ? '<span class="text-[11px] text-blue-400 font-medium">오늘</span>' : ''}
+              </div>
+              <button id="next-day-btn" class="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-[#2a2c34]">▶</button>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('prev-day-btn').onclick = () => {
+          state.selectedDay = (state.selectedDay + 6) % 7;
+          renderAll();
+        };
+        document.getElementById('next-day-btn').onclick = () => {
+          state.selectedDay = (state.selectedDay + 1) % 7;
+          renderAll();
+        };
+        return;
+      }
+
+      // 주간 보기 헤더
+      let html = `<div class="timetable-grid items-center py-2">
+        <div class="text-center text-[10px] text-gray-500"></div>`;
+
+      DAYS.forEach((dayName, idx) => {
+        const isToday = idx === todayIdx;
+        let textColor = 'text-gray-300';
+        if (idx === 5) textColor = 'text-[#60a5fa]'; // 토요일 파랑
+        if (idx === 6) textColor = 'text-[#f87171]'; // 일요일 빨강
+
+        html += `
+          <div class="flex justify-center items-center">
+            <button data-day-click="${idx}" class="day-header-btn w-7 h-5 flex items-center justify-center rounded-full text-xs font-semibold transition ${
+              isToday
+                ? 'bg-[#60a5fa] text-[#111827] font-bold shadow-sm'
+                : `${textColor} hover:bg-[#2a2c34]`
+            }">
+              ${dayName}
+            </button>
+          </div>
+        `;
+      });
+
+      html += `</div>`;
+      container.innerHTML = html;
+
+      // 요일 클릭 시 해당 요일 '오늘(일간)' 보기로 전환
+      container.querySelectorAll('.day-header-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedDay = Number(btn.dataset.dayClick);
+          setViewMode('today');
+        });
+      });
+    }
+
+    // 메인 시간표 그리드 렌더링
+    function renderTimetableGrid() {
+      const bodyEl = document.getElementById('timetable-body');
+      const slots = getTimeSlots();
+      const rowHeight = 28; // 각 30분 슬롯 높이 (px) - 모바일 화면에 한눈에 들어오는 황금 비율
+      const todayIdx = getTodayIndex();
+      const nowMin = getCurrentTimelineMinutes();
+      const currentSlotMin = Math.floor(nowMin / 30) * 30;
+
+      const visibleDays = state.viewMode === 'today' ? [state.selectedDay] : [0, 1, 2, 3, 4, 5, 6];
+      const gridClass = state.viewMode === 'today' ? 'timetable-grid-today' : 'timetable-grid';
+
+      let html = `<div class="${gridClass} relative" style="height: ${slots.length * rowHeight}px;">`;
+
+      // 1. 왼쪽 시간 축 컬럼
+      html += `<div class="border-r border-[#2a2c34] relative bg-[#1e1f24]">`;
+      slots.forEach((slotMin) => {
+        const isCurrentHourSlot = slotMin === currentSlotMin;
+        const label = formatSlotLabel(slotMin);
+
+        html += `
+          <div style="height: ${rowHeight}px;" class="flex items-center justify-center relative">
+            ${
+              isCurrentHourSlot
+                ? `<span class="bg-[#60a5fa] text-[#111827] font-bold text-[10px] px-1.5 py-[1px] rounded-full shadow-sm z-10">${label}</span>`
+                : `<span class="text-[11px] text-gray-300/90 font-normal tracking-tight">${label}</span>`
+            }
+          </div>
+        `;
+      });
+      html += `</div>`;
+
+      // 2. 요일별 컬럼 렌더링
+      visibleDays.forEach((dayIdx) => {
+        const isTodayCol = dayIdx === todayIdx;
+        const colBg = isTodayCol ? 'bg-[#262d3d]/75' : 'bg-transparent';
+
+        html += `<div class="relative border-r border-[#2a2c34] last:border-r-0 ${colBg}">`;
+
+        // 30분 단위 빈 셀 (클릭 시 일정 추가)
+        slots.forEach((slotMin) => {
+          html += `
+            <div 
+              data-day="${dayIdx}" 
+              data-start="${slotMin}" 
+              style="height: ${rowHeight}px;" 
+              class="grid-cell border-b border-[#2a2c34]/80 cursor-pointer transition-colors"
+            ></div>
+          `;
+        });
+
+        // 해당 요일의 일정 블록 배치
+        const dayClasses = state.classes.filter((c) => c.day === dayIdx);
+        const gridStartMin = slots[0];
+        const gridEndMin = slots[slots.length - 1] + 30;
+
+        dayClasses.forEach((cls) => {
+          const clsStart = cls.startMin;
+          const clsEnd = cls.startMin + cls.duration * 30;
+
+          // 현재 표시 범위 밖이면 건너뜀
+          if (clsEnd <= gridStartMin || clsStart >= gridEndMin) return;
+
+          const clampedStart = Math.max(clsStart, gridStartMin);
+          const clampedEnd = Math.min(clsEnd, gridEndMin);
+
+          const topPx = ((clampedStart - gridStartMin) / 30) * rowHeight;
+          const heightPx = ((clampedEnd - clampedStart) / 30) * rowHeight;
+
+          html += `
+            <div 
+              data-class-id="${cls.id}"
+              style="top: ${topPx + 0.5}px; height: ${heightPx - 1}px; background-color: ${cls.color}; color: #18181b;"
+              class="class-block absolute left-[1px] right-[1px] rounded-[2px] px-1 flex flex-col items-center justify-center text-center cursor-pointer shadow-sm z-10 overflow-hidden leading-tight"
+            >
+              <span class="font-semibold text-[11px] sm:text-xs truncate w-full">${escapeHtml(cls.name)}</span>
+              ${
+                cls.memo && heightPx >= 48
+                  ? `<span class="text-[9px] opacity-75 truncate w-full mt-0.5">${escapeHtml(cls.memo)}</span>`
+                  : ''
+              }
+            </div>
+          `;
+        });
+
+        html += `</div>`;
+      });
+
+      html += `</div>`;
+      bodyEl.innerHTML = html;
+
+      // 이벤트 바인딩: 빈 셀 클릭 -> 추가 모달
+      bodyEl.querySelectorAll('.grid-cell').forEach((cell) => {
+        cell.addEventListener('click', () => {
+          const day = Number(cell.dataset.day);
+          const startMin = Number(cell.dataset.start);
+          openAddModal(day, startMin);
+        });
+      });
+
+      // 이벤트 바인딩: 수업 블록 클릭 -> 수정 모달
+      bodyEl.querySelectorAll('.class-block').forEach((block) => {
+        block.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const id = block.dataset.classId;
+          openEditModal(id);
+        });
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderAll() {
+      renderDayHeaders();
+      renderTimetableGrid();
+      updateViewToggleButtons();
+    }
+
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      renderAll();
+    }
+
+    function updateViewToggleButtons() {
+      const btnToday = document.getElementById('view-today');
+      const btnWeek = document.getElementById('view-week');
+
+      if (state.viewMode === 'today') {
+        btnToday.className = 'px-2.5 py-1 rounded-md bg-[#3c3f4b] text-white shadow-sm transition';
+        btnWeek.className = 'px-2.5 py-1 rounded-md text-gray-400 hover:text-white transition';
+      } else {
+        btnWeek.className = 'px-2.5 py-1 rounded-md bg-[#3c3f4b] text-white shadow-sm transition';
+        btnToday.className = 'px-2.5 py-1 rounded-md text-gray-400 hover:text-white transition';
+      }
+    }
+
+    // 시작 시간 셀렉트 옵션 생성 (08:00 ~ 00:30)
+    function populateStartTimeOptions() {
+      const select = document.getElementById('input-start');
+      select.innerHTML = '';
+      for (let t = 8 * 60; t <= 24 * 60 + 30; t += 30) {
+        const opt = document.createElement('option');
+    // 색상 팔레트 버튼 생성 (20색 5x4 그리드)
+    function populateColorPalette() {
+      const container = document.getElementById('color-palette');
+      container.innerHTML = '';
+      COLOR_PALETTE.forEach((c) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.hex = c.hex;
+        btn.dataset.name = c.name;
+        btn.style.backgroundColor = c.hex;
+        btn.title = c.name;
+        btn.className = 'color-swatch h-7 rounded-lg border-2 border-transparent transition transform active:scale-90 flex items-center justify-center shadow-sm';
+        btn.addEventListener('click', () => selectColorSwatch(c.hex));
+        container.appendChild(btn);
+      });
+    }
+
+    function selectColorSwatch(hex) {
+      document.getElementById('input-color').value = hex;
+      const found = COLOR_PALETTE.find((c) => c.hex.toLowerCase() === hex.toLowerCase());
+      const labelEl = document.getElementById('selected-color-name');
+      if (labelEl) {
+        labelEl.textContent = found ? found.name : '사용자 지정';
+      }
+
+      document.querySelectorAll('.color-swatch').forEach((btn) => {
+        if (btn.dataset.hex.toLowerCase() === hex.toLowerCase()) {
+          btn.classList.add('border-white', 'scale-105', 'ring-1', 'ring-white/50');
+          btn.innerHTML = '<span class="text-[#18191D] font-extrabold text-xs">✓</span>';
+        } else {
+          btn.classList.remove('border-white', 'scale-105', 'ring-1', 'ring-white/50');
+          btn.innerHTML = '';
+        }
+      });
+    }
+
+    function selectDurationButton(dur) {
+      document.getElementById('input-duration').value = dur;
+      document.querySelectorAll('.dur-btn').forEach((btn) => {
+        if (Number(btn.dataset.dur) === Number(dur)) {
+          btn.className = 'dur-btn py-2 rounded-xl text-xs font-semibold bg-blue-500/20 border border-blue-400 text-blue-300';
+        } else {
+          btn.className = 'dur-btn py-2 rounded-xl text-xs font-medium bg-[#1a1b20] border border-[#343742] text-gray-300 hover:border-gray-500';
+        }
+      });
+    }
+
+    // 추가 모달 열기
+    function openAddModal(day = getTodayIndex(), startMin = 15 * 60) {
+      document.getElementById('modal-title').textContent = '수업 추가';
+      document.getElementById('edit-id').value = '';
+      document.getElementById('input-name').value = '';
+      document.getElementById('input-day').value = day;
+      document.getElementById('input-start').value = startMin;
+      document.getElementById('input-memo').value = '';
+      selectDurationButton(2); // 기본 1시간
+      const randomColor = COLOR_PALETTE[Math.floor(Math.random() * COLOR_PALETTE.length)].hex;
+      selectColorSwatch(randomColor);
+
+      document.getElementById('btn-delete-class').classList.add('hidden');
+      showModal('class-modal');
+      setTimeout(() => document.getElementById('input-name').focus(), 100);
+    }
+
+    // 수정 모달 열기
+    function openEditModal(id) {
+      const cls = state.classes.find((c) => c.id === id);
+      if (!cls) return;
+
+      document.getElementById('modal-title').textContent = '수업 수정';
+      document.getElementById('edit-id').value = cls.id;
+      document.getElementById('input-name').value = cls.name;
+      document.getElementById('input-day').value = cls.day;
+      document.getElementById('input-start').value = cls.startMin;
+      document.getElementById('input-memo').value = cls.memo || '';
+      selectDurationButton(cls.duration);
+      selectColorSwatch(cls.color);
+
+      document.getElementById('btn-delete-class').classList.remove('hidden');
+      showModal('class-modal');
+    }
+
+    function showModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function hideModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    // 커스텀 확인창
+    function askConfirm(message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirm-modal');
+        document.getElementById('confirm-message').textContent = message;
+        showModal('confirm-modal');
+
+        const cleanup = (result) => {
+          hideModal('confirm-modal');
+          resolve(result);
+        };
+
+        document.getElementById('confirm-ok').onclick = () => cleanup(true);
+        document.getElementById('confirm-cancel').onclick = () => cleanup(false);
+      });
+    }
+
+    // 설정 모달 UI 동기화
+    function updateSettingsUI() {
+      const btnAfternoon = document.getElementById('range-afternoon');
+      const btnFullday = document.getElementById('range-fullday');
+
+      if (state.rangeMode === 'afternoon') {
+        btnAfternoon.className = 'py-2 px-3 rounded-lg text-xs font-semibold border border-blue-400 bg-blue-500/20 text-blue-200 transition';
+        btnFullday.className = 'py-2 px-3 rounded-lg text-xs font-medium border border-[#343742] bg-[#141519] text-gray-400 transition';
+      } else {
+        btnFullday.className = 'py-2 px-3 rounded-lg text-xs font-semibold border border-blue-400 bg-blue-500/20 text-blue-200 transition';
+        btnAfternoon.className = 'py-2 px-3 rounded-lg text-xs font-medium border border-[#343742] bg-[#141519] text-gray-400 transition';
+      }
+    }
+
+    // 초기화 및 이벤트 리스너 등록
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      populateStartTimeOptions();
+      populateColorPalette();
+      renderAll();
+
+      // 상단 버튼 이벤트
+      document.getElementById('btn-home').addEventListener('click', () => {
+        state.selectedDay = getTodayIndex();
+        setViewMode('week');
+        document.getElementById('grid-scroll-area').scrollTo({ top: 0, behavior: 'smooth' });
+        showToast('이번 주 시간표입니다');
+      });
+
+      document.getElementById('view-today').addEventListener('click', () => {
+        state.selectedDay = getTodayIndex();
+        setViewMode('today');
+      });
+
+      document.getElementById('view-week').addEventListener('click', () => {
+        setViewMode('week');
+      });
+
+      document.getElementById('btn-add-quick').addEventListener('click', () => {
+        openAddModal(getTodayIndex(), 15 * 60);
+      });
+
+      document.getElementById('btn-widget-guide').addEventListener('click', () => {
+        showModal('widget-modal');
+      });
+
+      document.getElementById('btn-settings').addEventListener('click', () => {
+        updateSettingsUI();
+        document.getElementById('import-box').classList.add('hidden');
+        showModal('settings-modal');
+      });
+
+      // 모달 닫기 버튼들
+      document.getElementById('close-class-modal').addEventListener('click', () => hideModal('class-modal'));
+      document.getElementById('close-settings-modal').addEventListener('click', () => hideModal('settings-modal'));
+      document.getElementById('close-widget-modal').addEventListener('click', () => hideModal('widget-modal'));
+      document.getElementById('btn-close-guide-confirm').addEventListener('click', () => hideModal('widget-modal'));
+
+      // 바깥 영역 클릭 시 모달 닫기
+      ['class-modal', 'settings-modal', 'widget-modal'].forEach((id) => {
+        document.getElementById(id).addEventListener('click', (e) => {
+          if (e.target.id === id) hideModal(id);
+        });
+      });
+
+      // 수업 길이 선택 버튼
+      document.querySelectorAll('.dur-btn').forEach((btn) => {
+        btn.addEventListener('click', () => selectDurationButton(btn.dataset.dur));
+      });
+
+      // 수업 추가/수정 폼 제출
+      document.getElementById('class-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('edit-id').value;
+        const name = document.getElementById('input-name').value.trim();
+        const day = Number(document.getElementById('input-day').value);
+        const startMin = Number(document.getElementById('input-start').value);
+        const duration = Number(document.getElementById('input-duration').value);
+        const color = document.getElementById('input-color').value;
+        const memo = document.getElementById('input-memo').value.trim();
+
+        if (!name) return;
+
+        if (id) {
+          // 기존 수업 수정
+          const idx = state.classes.findIndex((c) => c.id === id);
+          if (idx !== -1) {
+            state.classes[idx] = { id, day, startMin, duration, name, color, memo };
+          }
+        } else {
+          // 새 수업 추가
+          state.classes.push({
+            id: 'cls_' + Date.now(),
+            day,
+            startMin,
+            duration,
+            name,
+            color,
+            memo
+          });
+        }
+
+        saveClasses();
+        hideModal('class-modal');
+        renderAll();
+      });
+
+      // 수업 삭제
+      document.getElementById('btn-delete-class').addEventListener('click', async () => {
+        const id = document.getElementById('edit-id').value;
+        if (!id) return;
+        const ok = await askConfirm('이 수업을 시간표에서 삭제할까요?');
+        if (!ok) return;
+
+        state.classes = state.classes.filter((c) => c.id !== id);
+        saveClasses();
+        hideModal('class-modal');
+        renderAll();
+      });
+
+      // 시간 범위 변경
+      document.getElementById('range-afternoon').addEventListener('click', () => {
+        state.rangeMode = 'afternoon';
+        saveSettings();
+        updateSettingsUI();
+        renderAll();
+        showToast('12:00 ~ 00:30 기본 모드로 변경되었습니다');
+      });
+
+      document.getElementById('range-fullday').addEventListener('click', () => {
+        state.rangeMode = 'fullday';
+        saveSettings();
+        updateSettingsUI();
+        renderAll();
+        showToast('08:00 ~ 00:30 확장 모드로 변경되었습니다');
+      });
+
+      // JSON 백업 코드 복사
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const jsonStr = JSON.stringify(state.classes);
+        const tempInput = document.createElement('textarea');
+        tempInput.value = jsonStr;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+        showToast('백업 코드가 클립보드에 복사되었습니다!');
+      });
+
+      // 백업 코드 입력창 토글
+      document.getElementById('btn-toggle-import').addEventListener('click', () => {
+        document.getElementById('import-box').classList.toggle('hidden');
+      });
+
+      // 백업 코드 복원 적용
+      document.getElementById('btn-apply-import').addEventListener('click', () => {
+        const raw = document.getElementById('import-textarea').value.trim();
+        if (!raw) {
+          showToast('백업 코드를 입력해주세요');
+          return;
+        }
+        try {
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed)) throw new Error('Invalid format');
+          state.classes = parsed;
+          saveClasses();
+          hideModal('settings-modal');
+          renderAll();
+          showToast('시간표가 성공적으로 복원되었습니다!');
+        } catch (err) {
+          showToast('올바른 백업 코드가 아닙니다');
+        }
+      });
+
+      // 예시 시간표로 복구
+      document.getElementById('btn-reset-sample').addEventListener('click', async () => {
+        const ok = await askConfirm('현재 시간표를 지우고 처음 예시 시간표로 되돌릴까요?');
+        if (!ok) return;
+        state.classes = JSON.parse(JSON.stringify(SAMPLE_CLASSES));
+        saveClasses();
+        hideModal('settings-modal');
+        renderAll();
+      });
+
+      // 전체 비우기
+      document.getElementById('btn-clear-all').addEventListener('click', async () => {
+        const ok = await askConfirm('모든 수업을 삭제하고 빈 시간표로 만들까요?');
+        if (!ok) return;
+        state.classes = [];
+        saveClasses();
+        hideModal('settings-modal');
+        renderAll();
+      });
+
+      // 1분마다 현재 시간 표시 배지 갱신
+      setInterval(() => {
+        renderTimetableGrid();
+      }, 60000);
+    });
+  </script>
+</body>
+</html>
