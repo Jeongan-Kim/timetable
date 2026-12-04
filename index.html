@@ -286,4 +286,556 @@
         <div class="palette" id="batchPalette"></div>
       </div>
       <div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">요일별 체크 및 시간
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">요일별 체크 및 시간/길이 설정</div>
+        <div class="day-schedule-list" id="batchDayRows"></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelBatch">취소</button>
+        <button type="button" class="primary" id="btnSaveBatch">한 번에 추가</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 단일 일정 수정/삭제 모달 -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal">
+      <h3>일정 수정</h3>
+      <label>표시 이름
+        <input type="text" id="editName" />
+      </label>
+      <div class="row-2">
+        <label>구분
+          <select id="editKind">
+            <option value="regular">정규수업</option>
+            <option value="makeup">보강</option>
+          </select>
+        </label>
+        <label>요일
+          <select id="editDay"></select>
+        </label>
+      </div>
+      <div class="row-2">
+        <label>시작 시간
+          <select id="editStart"></select>
+        </label>
+        <label>칸 수 (30분 단위)
+          <select id="editSpan">
+            <option value="1">1칸 (30분)</option>
+            <option value="2">2칸 (1시간)</option>
+            <option value="3">3칸 (1시간 30분)</option>
+            <option value="4">4칸 (2시간)</option>
+            <option value="5">5칸 (2시간 30분)</option>
+            <option value="6">6칸 (3시간)</option>
+          </select>
+        </label>
+      </div>
+      <div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">색상 (20색)</div>
+        <div class="palette" id="editPalette"></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="danger" id="btnDeleteEvent">삭제</button>
+        <div style="display:flex;gap:8px;margin-left:auto;">
+          <button type="button" id="btnCancelEdit">취소</button>
+          <button type="button" class="primary" id="btnSaveEdit">저장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 시작·종료 시간 설정 모달 -->
+  <div class="modal-backdrop" id="timeModal">
+    <div class="modal">
+      <h3>시간표 시작 / 종료 시간 설정</h3>
+      <div class="hint">오전 9시 ~ 새벽 1시 등 원하는 시간 범위로 조절할 수 있습니다. (0~24시 기준 정시 선택)</div>
+      <div class="row-2">
+        <label>시작 시간
+          <select id="cfgStartHour"></select>
+        </label>
+        <label>종료 시간
+          <select id="cfgEndHour"></select>
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelTime">취소</button>
+        <button type="button" class="primary" id="btnSaveTime">적용</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const DAYS = ["월", "화", "수", "목", "금", "토", "일"];
+      const ROW_H = 28;
+      const HDR_H = 36;
+      const LEFT_W = 56;
+      const STORE_KEY = "timetable_pro_v1";
+
+      // 어두운 배경(#10131a)에서 확실히 구분되는 고명도·고채도 20색
+      const COLORS = [
+        { hex: "#ff85a1", name: "로즈핑크" },
+        { hex: "#ff9270", name: "코랄오렌지" },
+        { hex: "#ffad5a", name: "선셋피치" },
+        { hex: "#ffd15c", name: "골든앰버" },
+        { hex: "#f4eb5c", name: "레몬옐로우" },
+        { hex: "#b8f266", name: "라임그린" },
+        { hex: "#7ef0a8", name: "스프링민트" },
+        { hex: "#6ce5c8", name: "아쿠아민트" },
+        { hex: "#6cd8ff", name: "스카이시안" },
+        { hex: "#7db2ff", name: "코발트블루" },
+        { hex: "#9c9bff", name: "라벤더블루" },
+        { hex: "#be8cff", name: "소프트퍼플" },
+        { hex: "#e484ff", name: "오키드바이올렛" },
+        { hex: "#ff7ce0", name: "핫핑크" },
+        { hex: "#ff9ec2", name: "체리블라썸" },
+        { hex: "#ffc285", name: "살구베이지" },
+        { hex: "#d9e673", name: "올리브라임" },
+        { hex: "#8ce6c3", name: "제이드그린" },
+        { hex: "#8cc7ff", name: "아이스블루" },
+        { hex: "#c6d0e8", name: "실버블루" }
+      ];
+
+      const DEFAULT_STATE = {
+        startHour: 9,   // 오전 9시
+        endHour: 25,    // 새벽 1시 (24 + 1)
+        students: [
+          { id: "s1", name: "이효민", color: COLORS[0].hex },
+          { id: "s2", name: "박세인", color: COLORS[3].hex },
+          { id: "s3", name: "이승미", color: COLORS[5].hex },
+          { id: "s4", name: "도현", color: COLORS[8].hex }
+        ],
+        events: [
+          { id: "e1", studentId: "s1", name: "이효민", kind: "regular", day: 0, startSlot: 12, span: 3, color: COLORS[0].hex },
+          { id: "e2", studentId: "s1", name: "이효민", kind: "regular", day: 2, startSlot: 13, span: 2, color: COLORS[0].hex },
+          { id: "e3", studentId: "s2", name: "박세인", kind: "regular", day: 1, startSlot: 18, span: 3, color: COLORS[3].hex },
+          { id: "e4", studentId: "s2", name: "박세인", kind: "regular", day: 3, startSlot: 18, span: 2, color: COLORS[3].hex },
+          { id: "e5", studentId: "s3", name: "이승미", kind: "regular", day: 1, startSlot: 16, span: 2, color: COLORS[5].hex },
+          { id: "e6", studentId: "s4", name: "도현", kind: "regular", day: 2, startSlot: 17, span: 3, color: COLORS[8].hex }
+        ]
+      };
+
+      let state = loadState();
+      let editingEventId = null;
+      let batchColor = COLORS[0].hex;
+      let editColor = COLORS[0].hex;
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORE_KEY);
+          if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+          const parsed = JSON.parse(raw);
+          return {
+            startHour: typeof parsed.startHour === "number" ? parsed.startHour : 9,
+            endHour: typeof parsed.endHour === "number" ? parsed.endHour : 25,
+            students: Array.isArray(parsed.students) ? parsed.students : [],
+            events: Array.isArray(parsed.events) ? parsed.events : []
+          };
+        } catch (e) {
+          return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      // 기준 00:00부터 30분 단위 슬롯 인덱스(0~48)를 사용해서 시작·종료 시간 변경 시에도 위치가 유지되도록 함
+      function slotToLabel(slotIdx) {
+        const mins = slotIdx * 30;
+        const hh = String(Math.floor(mins / 60) % 24).padStart(2, "0");
+        const mm = String(mins % 60).padStart(2, "0");
+        return `${hh}:${mm}`;
+      }
+
+      function getVisibleSlots() {
+        const startSlot = state.startHour * 2;
+        const endSlot = Math.max(startSlot + 2, state.endHour * 2);
+        const list = [];
+        for (let s = startSlot; s < endSlot; s++) {
+          list.push(s);
+        }
+        return list;
+      }
+
+      function getTodayIndex() {
+        const d = new Date().getDay();
+        return d === 0 ? 6 : d - 1;
+      }
+
+      function renderGrid() {
+        const grid = document.getElementById("grid");
+        grid.innerHTML = "";
+        const slots = getVisibleSlots();
+        const firstSlot = slots[0];
+        const todayIdx = getTodayIndex();
+
+        const corner = document.createElement("div");
+        corner.className = "corner";
+        corner.textContent = "시간";
+        grid.appendChild(corner);
+
+        DAYS.forEach((day, idx) => {
+          const hdr = document.createElement("div");
+          hdr.className = "day-hdr" + (idx === todayIdx ? " today" : "");
+          hdr.textContent = day;
+          grid.appendChild(hdr);
+        });
+
+        slots.forEach((slotIdx) => {
+          const isHourStart = slotIdx % 2 === 1;
+          const lbl = document.createElement("div");
+          lbl.className = "time-lbl" + (isHourStart ? " hour-start" : "");
+          lbl.textContent = slotToLabel(slotIdx);
+          grid.appendChild(lbl);
+
+          DAYS.forEach((_, dayIdx) => {
+            const cell = document.createElement("div");
+            cell.className = "cell" + (dayIdx === todayIdx ? " today-col" : "") + (isHourStart ? " hour-start" : "");
+            cell.addEventListener("click", () => openBatchModal(dayIdx, slotIdx));
+            grid.appendChild(cell);
+          });
+        });
+
+        requestAnimationFrame(() => {
+          const totalGridW = grid.scrollWidth;
+          const colW = (totalGridW - LEFT_W) / 7;
+
+          state.events.forEach((ev) => {
+            const relStart = ev.startSlot - firstSlot;
+            if (relStart + ev.span <= 0 || relStart >= slots.length) return;
+            const clippedStart = Math.max(0, relStart);
+            const clippedSpan = Math.min(slots.length - clippedStart, ev.span - (clippedStart - relStart));
+            if (clippedSpan <= 0) return;
+
+            const el = document.createElement("div");
+            el.className = "event-block";
+            el.style.background = ev.color || COLORS[0].hex;
+            el.style.left = (LEFT_W + ev.day * colW + 2) + "px";
+            el.style.width = Math.max(24, colW - 4) + "px";
+            el.style.top = (HDR_H + clippedStart * ROW_H + 1) + "px";
+            el.style.height = Math.max(22, clippedSpan * ROW_H - 2) + "px";
+
+            if (ev.kind === "makeup") {
+              const badge = document.createElement("span");
+              badge.className = "badge-makeup";
+              badge.textContent = "보강";
+              el.appendChild(badge);
+            }
+            const nameSpan = document.createElement("span");
+            nameSpan.textContent = ev.name;
+            el.appendChild(nameSpan);
+
+            el.addEventListener("click", (e) => {
+              e.stopPropagation();
+              openEditModal(ev.id);
+            });
+            grid.appendChild(el);
+          });
+
+          const now = new Date();
+          const nowSlotFloat = now.getHours() * 2 + now.getMinutes() / 30;
+          const relNow = nowSlotFloat - firstSlot;
+          if (relNow >= 0 && relNow <= slots.length) {
+            const bar = document.createElement("div");
+            bar.className = "now-bar";
+            bar.style.top = (HDR_H + relNow * ROW_H) + "px";
+            grid.appendChild(bar);
+          }
+        });
+      }
+
+      function buildPalette(containerEl, initialHex, onSelect) {
+        containerEl.innerHTML = "";
+        COLORS.forEach((c) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "swatch" + (c.hex === initialHex ? " selected" : "");
+          btn.style.background = c.hex;
+          btn.title = c.name;
+          btn.addEventListener("click", () => {
+            containerEl.querySelectorAll(".swatch").forEach((s) => s.classList.remove("selected"));
+            btn.classList.add("selected");
+            onSelect(c.hex);
+          });
+          containerEl.appendChild(btn);
+        });
+      }
+
+      // 학생 관리
+      function openStudentModal() {
+        const sel = document.getElementById("newStudentColor");
+        sel.innerHTML = "";
+        COLORS.forEach((c) => {
+          const opt = document.createElement("option");
+          opt.value = c.hex;
+          opt.textContent = c.name;
+          sel.appendChild(opt);
+        });
+        renderStudentList();
+        document.getElementById("studentModal").classList.add("open");
+      }
+
+      function renderStudentList() {
+        const list = document.getElementById("studentList");
+        list.innerHTML = "";
+        if (!state.students.length) {
+          list.innerHTML = `<div class="hint">등록된 학생이 없습니다. 위에서 학생을 추가해 보세요.</div>`;
+          return;
+        }
+        state.students.forEach((st) => {
+          const count = state.events.filter((e) => e.studentId === st.id || e.name === st.name).length;
+          const row = document.createElement("div");
+          row.className = "student-item";
+          row.innerHTML = `
+            <div class="student-meta">
+              <span class="dot" style="background:${st.color}"></span>
+              <span>${st.name}</span>
+              <span class="hint">(${count}개 일정)</span>
+            </div>
+            <button type="button" class="danger" data-del-id="${st.id}">삭제(일괄)</button>
+          `;
+          row.querySelector("button").addEventListener("click", () => {
+            if (!confirm(`'${st.name}' 학생과 연결된 모든 수업/보강 일정(${count}개)을 삭제할까요?`)) return;
+            state.events = state.events.filter((e) => e.studentId !== st.id && e.name !== st.name);
+            state.students = state.students.filter((s) => s.id !== st.id);
+            saveState();
+            renderStudentList();
+            renderGrid();
+          });
+          list.appendChild(row);
+        });
+      }
+
+      document.getElementById("btnStudents").addEventListener("click", openStudentModal);
+      document.getElementById("btnCloseStudent").addEventListener("click", () => {
+        document.getElementById("studentModal").classList.remove("open");
+      });
+      document.getElementById("btnAddStudent").addEventListener("click", () => {
+        const input = document.getElementById("newStudentName");
+        const name = input.value.trim();
+        const color = document.getElementById("newStudentColor").value;
+        if (!name) {
+          alert("학생 이름을 입력해 주세요.");
+          return;
+        }
+        if (state.students.some((s) => s.name === name)) {
+          alert("이미 등록된 학생 이름입니다.");
+          return;
+        }
+        state.students.push({ id: "s_" + Date.now(), name, color });
+        input.value = "";
+        saveState();
+        renderStudentList();
+      });
+
+      // 일괄 배정
+      function openBatchModal(preDay = null, preSlot = null) {
+        if (!state.students.length) {
+          alert("먼저 '학생 관리'에서 학생을 추가해 주세요.");
+          openStudentModal();
+          return;
+        }
+        const stuSel = document.getElementById("batchStudent");
+        stuSel.innerHTML = "";
+        state.students.forEach((s) => {
+          const opt = document.createElement("option");
+          opt.value = s.id;
+          opt.textContent = s.name;
+          stuSel.appendChild(opt);
+        });
+
+        batchColor = state.students[0].color || COLORS[0].hex;
+        stuSel.onchange = () => {
+          const found = state.students.find((s) => s.id === stuSel.value);
+          if (found && found.color) {
+            batchColor = found.color;
+            buildPalette(document.getElementById("batchPalette"), batchColor, (hex) => (batchColor = hex));
+          }
+        };
+
+        buildPalette(document.getElementById("batchPalette"), batchColor, (hex) => (batchColor = hex));
+
+        const slots = getVisibleSlots();
+        const defaultSlot = preSlot !== null ? preSlot : (18 * 2); // 오후 6시
+        const rowsWrap = document.getElementById("batchDayRows");
+        rowsWrap.innerHTML = "";
+
+        DAYS.forEach((dayName, dIdx) => {
+          const row = document.createElement("div");
+          row.className = "day-row";
+          const checked = preDay === dIdx;
+
+          const slotOptions = slots
+            .map((sl) => `<option value="${sl}" ${sl === defaultSlot ? "selected" : ""}>${slotToLabel(sl)}</option>`)
+            .join("");
+
+          row.innerHTML = `
+            <label class="day-check">
+              <input type="checkbox" class="b-chk" data-day="${dIdx}" ${checked ? "checked" : ""} />
+              <span>${dayName}</span>
+            </label>
+            <select class="b-start" data-day="${dIdx}">${slotOptions}</select>
+            <select class="b-span" data-day="${dIdx}">
+              <option value="1">30분 (1칸)</option>
+              <option value="2" selected>1시간 (2칸)</option>
+              <option value="3">1시간 30분 (3칸)</option>
+              <option value="4">2시간 (4칸)</option>
+              <option value="5">2시간 30분 (5칸)</option>
+              <option value="6">3시간 (6칸)</option>
+            </select>
+          `;
+          rowsWrap.appendChild(row);
+        });
+
+        document.getElementById("batchModal").classList.add("open");
+      }
+
+      document.getElementById("btnBatch").addEventListener("click", () => openBatchModal());
+      document.getElementById("btnCancelBatch").addEventListener("click", () => {
+        document.getElementById("batchModal").classList.remove("open");
+      });
+
+      document.getElementById("btnSaveBatch").addEventListener("click", () => {
+        const studentId = document.getElementById("batchStudent").value;
+        const student = state.students.find((s) => s.id === studentId);
+        if (!student) return;
+        const kind = document.getElementById("batchKind").value;
+
+        const checkedBoxes = Array.from(document.querySelectorAll(".b-chk:checked"));
+        if (!checkedBoxes.length) {
+          alert("배정할 요일을 하나 이상 선택해 주세요.");
+          return;
+        }
+
+        checkedBoxes.forEach((chk, idx) => {
+          const dIdx = Number(chk.dataset.day);
+          const startSlot = Number(document.querySelector(`.b-start[data-day="${dIdx}"]`).value);
+          const span = Number(document.querySelector(`.b-span[data-day="${dIdx}"]`).value);
+          state.events.push({
+            id: "ev_" + Date.now() + "_" + idx + "_" + Math.random().toString(36).slice(2, 6),
+            studentId: student.id,
+            name: student.name,
+            kind,
+            day: dIdx,
+            startSlot,
+            span,
+            color: batchColor
+          });
+        });
+
+        saveState();
+        document.getElementById("batchModal").classList.remove("open");
+        renderGrid();
+      });
+
+      // 단일 수정/삭제
+      function openEditModal(evId) {
+        const ev = state.events.find((x) => x.id === evId);
+        if (!ev) return;
+        editingEventId = evId;
+        editColor = ev.color || COLORS[0].hex;
+
+        document.getElementById("editName").value = ev.name;
+        document.getElementById("editKind").value = ev.kind || "regular";
+
+        const daySel = document.getElementById("editDay");
+        daySel.innerHTML = DAYS.map((d, i) => `<option value="${i}" ${i === ev.day ? "selected" : ""}>${d}요일</option>`).join("");
+
+        const startSel = document.getElementById("editStart");
+        const slots = getVisibleSlots();
+        const candidateSlots = slots.includes(ev.startSlot) ? slots : [ev.startSlot, ...slots].sort((a, b) => a - b);
+        startSel.innerHTML = candidateSlots
+          .map((sl) => `<option value="${sl}" ${sl === ev.startSlot ? "selected" : ""}>${slotToLabel(sl)}</option>`)
+          .join("");
+
+        document.getElementById("editSpan").value = String(ev.span || 2);
+        buildPalette(document.getElementById("editPalette"), editColor, (hex) => (editColor = hex));
+        document.getElementById("editModal").classList.add("open");
+      }
+
+      document.getElementById("btnCancelEdit").addEventListener("click", () => {
+        document.getElementById("editModal").classList.remove("open");
+        editingEventId = null;
+      });
+
+      document.getElementById("btnSaveEdit").addEventListener("click", () => {
+        if (!editingEventId) return;
+        const name = document.getElementById("editName").value.trim();
+        if (!name) {
+          alert("이름을 입력해 주세요.");
+          return;
+        }
+        const kind = document.getElementById("editKind").value;
+        const day = Number(document.getElementById("editDay").value);
+        const startSlot = Number(document.getElementById("editStart").value);
+        const span = Number(document.getElementById("editSpan").value);
+
+        state.events = state.events.map((ev) =>
+          ev.id === editingEventId ? { ...ev, name, kind, day, startSlot, span, color: editColor } : ev
+        );
+        saveState();
+        document.getElementById("editModal").classList.remove("open");
+        editingEventId = null;
+        renderGrid();
+      });
+
+      document.getElementById("btnDeleteEvent").addEventListener("click", () => {
+        if (!editingEventId) return;
+        state.events = state.events.filter((ev) => ev.id !== editingEventId);
+        saveState();
+        document.getElementById("editModal").classList.remove("open");
+        editingEventId = null;
+        renderGrid();
+      });
+
+      // 시작/종료 시간 설정
+      document.getElementById("btnTimeRange").addEventListener("click", () => {
+        const sSel = document.getElementById("cfgStartHour");
+        const eSel = document.getElementById("cfgEndHour");
+        sSel.innerHTML = "";
+        eSel.innerHTML = "";
+
+        for (let h = 0; h <= 23; h++) {
+          const label = h < 12 ? `오전 ${h === 0 ? 12 : h}시` : h === 12 ? "오후 12시" : `오후 ${h - 12}시`;
+          sSel.innerHTML += `<option value="${h}" ${h === state.startHour ? "selected" : ""}>${label}</option>`;
+        }
+        for (let h = 1; h <= 26; h++) {
+          const mod = h % 24;
+          const nextDayPrefix = h >= 24 ? "익일 " : "";
+          const label = nextDayPrefix + (mod === 0 ? "자정 0시" : mod < 12 ? `오전 ${mod}시` : mod === 12 ? "오후 12시" : `오후 ${mod - 12}시`);
+          eSel.innerHTML += `<option value="${h}" ${h === state.endHour ? "selected" : ""}>${label}</option>`;
+        }
+        document.getElementById("timeModal").classList.add("open");
+      });
+
+      document.getElementById("btnCancelTime").addEventListener("click", () => {
+        document.getElementById("timeModal").classList.remove("open");
+      });
+
+      document.getElementById("btnSaveTime").addEventListener("click", () => {
+        const startHour = Number(document.getElementById("cfgStartHour").value);
+        const endHour = Number(document.getElementById("cfgEndHour").value);
+        if (endHour <= startHour) {
+          alert("종료 시간은 시작 시간보다 늦어야 합니다.");
+          return;
+        }
+        state.startHour = startHour;
+        state.endHour = endHour;
+        saveState();
+        document.getElementById("timeModal").classList.remove("open");
+        renderGrid();
+      });
+
+      document.getElementById("btnToday").addEventListener("click", () => {
+        const wrap = document.getElementById("boardWrap");
+        wrap.scrollTo({ top: Math.max(0, 6 * ROW_H), behavior: "smooth" });
+      });
+
+      window.addEventListener("resize", renderGrid);
+      renderGrid();
+    })();
+  </script>
+</body>
+</html>
