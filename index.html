@@ -3,17 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#12141a" />
+  <meta name="theme-color" content="#10131a" />
   <title>수업시간표</title>
   <style>
     :root {
-      --bg: #12141a;
-      --panel: #191c24;
-      --line: #272c38;
-      --text: #eef1f6;
-      --muted: #8f98ad;
-      --accent: #4f7cff;
-      --today-bg: rgba(79, 124, 255, 0.12);
+      --bg: #10131a;
+      --panel: #171b24;
+      --panel-2: #1e2430;
+      --line: #2a3140;
+      --hour-line: #3b465c;
+      --text: #f3f6fb;
+      --muted: #9aa5bc;
+      --accent: #5b8cff;
+      --today-bg: rgba(91, 140, 255, 0.11);
       --now-line: #ff5c77;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -31,33 +33,39 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 12px;
+      padding: 8px 10px;
       background: var(--panel);
       border-bottom: 1px solid var(--line);
-      gap: 8px;
+      gap: 6px;
       flex-shrink: 0;
+      flex-wrap: wrap;
     }
-    .title { font-weight: 700; font-size: 16px; white-space: nowrap; }
-    .controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .title { font-weight: 700; font-size: 15px; white-space: nowrap; }
+    .controls { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     button {
-      background: #222733;
+      background: var(--panel-2);
       color: var(--text);
       border: 1px solid var(--line);
       border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 13px;
+      padding: 6px 9px;
+      font-size: 12px;
+      font-weight: 600;
       cursor: pointer;
     }
-    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button:active { opacity: 0.8; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.danger { background: rgba(255, 92, 119, 0.15); border-color: rgba(255, 92, 119, 0.5); color: #ff8b9e; }
+
     .board-wrap {
       flex: 1;
       overflow: auto;
       position: relative;
+      background: var(--bg);
     }
     .grid {
       display: grid;
-      grid-template-columns: 54px repeat(7, minmax(46px, 1fr));
-      min-width: 370px;
+      grid-template-columns: 56px repeat(7, minmax(46px, 1fr));
+      min-width: 376px;
       position: relative;
     }
     .corner, .day-hdr {
@@ -65,16 +73,17 @@
       top: 0;
       z-index: 4;
       background: var(--panel);
-      border-bottom: 1px solid var(--line);
+      border-bottom: 2px solid var(--hour-line);
       border-right: 1px solid var(--line);
       height: 36px;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 700;
     }
-    .day-hdr.today { color: #8ab0ff; background: #1d2436; }
+    .day-hdr.today { color: #9ec0ff; background: #1c2538; }
+
     .time-lbl {
       border-right: 1px solid var(--line);
       border-bottom: 1px solid var(--line);
@@ -84,10 +93,16 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: var(--bg);
+      background: #131720;
       position: sticky;
       left: 0;
       z-index: 2;
+    }
+    .time-lbl.hour-start {
+      border-bottom: 1.5px solid var(--hour-line);
+      color: #d6deef;
+      font-weight: 700;
+      background: #171c27;
     }
     .cell {
       border-right: 1px solid var(--line);
@@ -95,48 +110,68 @@
       height: 28px;
       cursor: pointer;
     }
+    .cell.hour-start {
+      border-bottom: 1.5px solid var(--hour-line);
+    }
     .cell.today-col { background: var(--today-bg); }
     .cell:active { background: rgba(255,255,255,0.08); }
+
     .event-block {
       position: absolute;
       border-radius: 6px;
-      padding: 3px 5px;
-      font-size: 12px;
-      font-weight: 700;
-      color: #16181d;
+      padding: 2px 5px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #101318;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
       cursor: pointer;
       z-index: 3;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
-      border: 1px solid rgba(0,0,0,0.18);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+      border: 1px solid rgba(255,255,255,0.35);
+      display: flex;
+      align-items: center;
+      gap: 3px;
     }
+    .badge-makeup {
+      font-size: 9.5px;
+      padding: 1px 3px;
+      border-radius: 3px;
+      background: rgba(16, 19, 24, 0.82);
+      color: #fff;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
     .now-bar {
       position: absolute;
-      left: 54px;
+      left: 56px;
       right: 0;
       height: 2px;
       background: var(--now-line);
       z-index: 5;
       pointer-events: none;
     }
+
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0,0,0,0.65);
+      background: rgba(0,0,0,0.7);
       display: none;
       align-items: center;
       justify-content: center;
-      z-index: 20;
-      padding: 16px;
+      z-index: 30;
+      padding: 14px;
     }
     .modal-backdrop.open { display: flex; }
     .modal {
       width: 100%;
-      max-width: 380px;
+      max-width: 440px;
+      max-height: 88dvh;
+      overflow-y: auto;
       background: var(--panel);
-      border: 1px solid var(--line);
+      border: 1px solid var(--hour-line);
       border-radius: 14px;
       padding: 16px;
       display: flex;
@@ -151,7 +186,7 @@
       border: 1px solid var(--line);
       border-radius: 8px;
       padding: 8px 10px;
-      font-size: 14px;
+      font-size: 13px;
     }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .palette {
@@ -160,13 +195,39 @@
       gap: 6px;
     }
     .swatch {
-      height: 28px;
-      border-radius: 6px;
+      height: 30px;
+      border-radius: 7px;
       border: 2px solid transparent;
       cursor: pointer;
     }
-    .swatch.selected { border-color: #ffffff; transform: scale(1.05); }
-    .modal-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
+    .swatch.selected { border-color: #ffffff; box-shadow: 0 0 0 2px #5b8cff; }
+    .day-schedule-list { display: flex; flex-direction: column; gap: 6px; }
+    .day-row {
+      display: grid;
+      grid-template-columns: 54px 1fr 1fr;
+      gap: 6px;
+      align-items: center;
+      background: var(--panel-2);
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+    }
+    .day-check { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; color: var(--text); }
+    .day-check input { width: 16px; height: 16px; margin: 0; }
+    .student-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+      gap: 8px;
+    }
+    .student-meta { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+    .dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.4); flex-shrink: 0; }
+    .modal-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+    .hint { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
   </style>
 </head>
 <body>
@@ -174,8 +235,9 @@
     <div class="title">수업시간표</div>
     <div class="controls">
       <button type="button" id="btnToday">오늘</button>
-      <button type="button" class="primary" id="btnAdd">+ 추가</button>
-      <button type="button" id="btnReset">초기화</button>
+      <button type="button" id="btnStudents">학생 관리</button>
+      <button type="button" class="primary" id="btnBatch">+ 일정 배정</button>
+      <button type="button" id="btnTimeRange">시간 설정</button>
     </div>
   </header>
 
@@ -183,306 +245,45 @@
     <div class="grid" id="grid"></div>
   </div>
 
-  <div class="modal-backdrop" id="modal">
+  <!-- 1. 학생 관리 모달 -->
+  <div class="modal-backdrop" id="studentModal">
     <div class="modal">
-      <h3 id="modalTitle">수업 추가</h3>
-      <label>이름
-        <input type="text" id="evName" placeholder="예: 이효민" />
-      </label>
+      <h3>학생 목록 관리</h3>
+      <div class="hint">학생을 추가하거나 삭제할 수 있습니다. 학생을 삭제하면 시간표의 해당 학생 일정도 모두 삭제됩니다.</div>
       <div class="row-2">
-        <label>요일
-          <select id="evDay"></select>
+        <label>학생 이름
+          <input type="text" id="newStudentName" placeholder="예: 박세인" />
         </label>
-        <label>시작 시간
-          <select id="evStart"></select>
+        <label>대표 색상 (20색)
+          <select id="newStudentColor"></select>
         </label>
       </div>
-      <label>칸 수 (30분 단위)
-        <select id="evSpan">
-          <option value="1">1칸 (30분)</option>
-          <option value="2" selected>2칸 (1시간)</option>
-          <option value="3">3칸 (1시간 30분)</option>
-          <option value="4">4칸 (2시간)</option>
-        </select>
-      </label>
-      <div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">색상 선택 (20색)</div>
-        <div class="palette" id="palette"></div>
-      </div>
+      <button type="button" class="primary" id="btnAddStudent">학생 추가</button>
+      <div id="studentList" style="display:flex;flex-direction:column;gap:6px;"></div>
       <div class="modal-actions">
-        <button type="button" id="btnDelete" style="color:#ff7b8e;display:none;">삭제</button>
-        <div style="display:flex;gap:8px;margin-left:auto;">
-          <button type="button" id="btnCancel">취소</button>
-          <button type="button" class="primary" id="btnSave">저장</button>
-        </div>
+        <button type="button" id="btnCloseStudent">닫기</button>
       </div>
     </div>
   </div>
 
-  <script>
-    (function () {
-      const DAYS = ["월", "화", "수", "목", "금", "토", "일"];
-      const ROW_H = 28;
-      const HDR_H = 36;
-      const LEFT_W = 54;
-      const STORAGE_KEY = "my_timetable_v20";
-
-      const COLORS = [
-        "#f6b8c6", "#f7a89c", "#f9c08c", "#f7d488", "#f3ea8c",
-        "#cde68e", "#a5dfb8", "#9fd8cb", "#9ad0e5", "#a7c4f7",
-        "#b6b8f8", "#cfadf7", "#e6adf5", "#f5add4", "#e8b4a2",
-        "#d8c3a5", "#b8d4a2", "#9ec5ab", "#a3b8cc", "#c7cfd9"
-      ];
-
-      // 12:00부터 00:30까지 총 26개 슬롯 (30분 간격)
-      const SLOTS = [];
-      for (let i = 0; i < 26; i++) {
-        const totalMins = 12 * 60 + i * 30;
-        const hh = String(Math.floor(totalMins / 60) % 24).padStart(2, "0");
-        const mm = String(totalMins % 60).padStart(2, "0");
-        SLOTS.push(`${hh}:${mm}`);
-      }
-
-      const DEFAULT_EVENTS = [
-        { id: "1", name: "이효민", day: 0, start: 6, span: 3, color: COLORS[0] },
-        { id: "2", name: "인선우", day: 0, start: 11, span: 2, color: COLORS[8] },
-        { id: "3", name: "나혜윤", day: 0, start: 15, span: 2, color: COLORS[10] },
-        { id: "4", name: "이승미", day: 1, start: 10, span: 2, color: COLORS[5] },
-        { id: "5", name: "박세인", day: 1, start: 12, span: 3, color: COLORS[3] },
-        { id: "6", name: "서가은", day: 1, start: 17, span: 2, color: COLORS[14] },
-        { id: "7", name: "장서하", day: 1, start: 23, span: 2, color: COLORS[4] },
-        { id: "8", name: "이효민", day: 2, start: 7, span: 2, color: COLORS[0] },
-        { id: "9", name: "도현", day: 2, start: 11, span: 3, color: COLORS[18] },
-        { id: "10", name: "강비단", day: 2, start: 14, span: 2, color: COLORS[7] },
-        { id: "11", name: "나혜윤", day: 2, start: 16, span: 2, color: COLORS[10] },
-        { id: "12", name: "박세인", day: 3, start: 12, span: 2, color: COLORS[3] },
-        { id: "13", name: "도현", day: 3, start: 14, span: 3, color: COLORS[18] },
-        { id: "14", name: "이우연", day: 4, start: 11, span: 3, color: COLORS[12] },
-        { id: "15", name: "강비단", day: 4, start: 14, span: 2, color: COLORS[7] },
-        { id: "16", name: "이승미", day: 4, start: 16, span: 2, color: COLORS[5] },
-        { id: "17", name: "서가은", day: 4, start: 18, span: 2, color: COLORS[14] },
-        { id: "18", name: "장서하", day: 4, start: 23, span: 2, color: COLORS[4] },
-        { id: "19", name: "도현", day: 5, start: 12, span: 5, color: COLORS[18] },
-        { id: "20", name: "효민", day: 6, start: 13, span: 3, color: COLORS[19] },
-        { id: "21", name: "서하", day: 6, start: 16, span: 2, color: COLORS[9] },
-        { id: "22", name: "이우연", day: 6, start: 18, span: 3, color: COLORS[12] }
-      ];
-
-      let events = loadEvents();
-      let editingId = null;
-      let selectedColor = COLORS[0];
-
-      function loadEvents() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) return DEFAULT_EVENTS.slice();
-          const parsed = JSON.parse(raw);
-          return Array.isArray(parsed) ? parsed : DEFAULT_EVENTS.slice();
-        } catch (e) {
-          return DEFAULT_EVENTS.slice();
-        }
-      }
-
-      function saveEvents() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
-        } catch (e) {}
-      }
-
-      function getTodayIndex() {
-        const d = new Date().getDay();
-        return d === 0 ? 6 : d - 1;
-      }
-
-      function render() {
-        const grid = document.getElementById("grid");
-        grid.innerHTML = "";
-        const todayIdx = getTodayIndex();
-
-        const corner = document.createElement("div");
-        corner.className = "corner";
-        corner.textContent = "시간";
-        grid.appendChild(corner);
-
-        DAYS.forEach((day, idx) => {
-          const hdr = document.createElement("div");
-          hdr.className = "day-hdr" + (idx === todayIdx ? " today" : "");
-          hdr.textContent = day;
-          grid.appendChild(hdr);
-        });
-
-        SLOTS.forEach((slot, rIdx) => {
-          const lbl = document.createElement("div");
-          lbl.className = "time-lbl";
-          lbl.textContent = slot;
-          grid.appendChild(lbl);
-
-          DAYS.forEach((_, cIdx) => {
-            const cell = document.createElement("div");
-            cell.className = "cell" + (cIdx === todayIdx ? " today-col" : "");
-            cell.addEventListener("click", () => openModal(null, cIdx, rIdx));
-            grid.appendChild(cell);
-          });
-        });
-
-        requestAnimationFrame(() => {
-          const board = document.getElementById("boardWrap");
-          const totalGridW = grid.scrollWidth;
-          const colW = (totalGridW - LEFT_W) / 7;
-
-          events.forEach((ev) => {
-            const el = document.createElement("div");
-            el.className = "event-block";
-            el.style.background = ev.color || COLORS[0];
-            el.style.left = (LEFT_W + ev.day * colW + 2) + "px";
-            el.style.width = Math.max(24, colW - 4) + "px";
-            el.style.top = (HDR_H + ev.start * ROW_H + 1) + "px";
-            el.style.height = Math.max(22, ev.span * ROW_H - 2) + "px";
-            el.textContent = ev.name;
-            el.addEventListener("click", (e) => {
-              e.stopPropagation();
-              openModal(ev.id);
-            });
-            grid.appendChild(el);
-          });
-
-          const now = new Date();
-          const minsFromNoon = (now.getHours() * 60 + now.getMinutes()) - (12 * 60);
-          if (minsFromNoon >= 0 && minsFromNoon <= 13 * 60) {
-            const bar = document.createElement("div");
-            bar.className = "now-bar";
-            bar.style.top = (HDR_H + (minsFromNoon / 30) * ROW_H) + "px";
-            grid.appendChild(bar);
-          }
-        });
-      }
-
-      function initFormControls() {
-        const daySel = document.getElementById("evDay");
-        DAYS.forEach((d, i) => {
-          const opt = document.createElement("option");
-          opt.value = i;
-          opt.textContent = d + "요일";
-          daySel.appendChild(opt);
-        });
-
-        const startSel = document.getElementById("evStart");
-        SLOTS.forEach((s, i) => {
-          const opt = document.createElement("option");
-          opt.value = i;
-          opt.textContent = s;
-          startSel.appendChild(opt);
-        });
-
-        const pal = document.getElementById("palette");
-        COLORS.forEach((c) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "swatch";
-          btn.style.background = c;
-          btn.addEventListener("click", () => {
-            selectedColor = c;
-            document.querySelectorAll(".swatch").forEach((sw) => sw.classList.remove("selected"));
-            btn.classList.add("selected");
-          });
-          pal.appendChild(btn);
-        });
-      }
-
-      function openModal(id, dayDefault = 0, startDefault = 0) {
-        editingId = id;
-        const modal = document.getElementById("modal");
-        const delBtn = document.getElementById("btnDelete");
-        const nameInput = document.getElementById("evName");
-        const daySel = document.getElementById("evDay");
-        const startSel = document.getElementById("evStart");
-        const spanSel = document.getElementById("evSpan");
-
-        if (id) {
-          const found = events.find((x) => x.id === id);
-          if (!found) return;
-          document.getElementById("modalTitle").textContent = "수업 수정";
-          nameInput.value = found.name;
-          daySel.value = found.day;
-          startSel.value = found.start;
-          spanSel.value = found.span;
-          selectedColor = found.color || COLORS[0];
-          delBtn.style.display = "inline-block";
-        } else {
-          document.getElementById("modalTitle").textContent = "수업 추가";
-          nameInput.value = "";
-          daySel.value = dayDefault;
-          startSel.value = startDefault;
-          spanSel.value = "2";
-          selectedColor = COLORS[0];
-          delBtn.style.display = "none";
-        }
-
-        document.querySelectorAll(".swatch").forEach((sw) => {
-          sw.classList.toggle("selected", sw.style.backgroundColor === hexToRgb(selectedColor));
-        });
-
-        modal.classList.add("open");
-        setTimeout(() => nameInput.focus(), 50);
-      }
-
-      function hexToRgb(hex) {
-        const clean = hex.replace("#", "");
-        const num = parseInt(clean, 16);
-        return `rgb(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255})`;
-      }
-
-      function closeModal() {
-        document.getElementById("modal").classList.remove("open");
-        editingId = null;
-      }
-
-      document.getElementById("btnAdd").addEventListener("click", () => openModal(null, 0, 0));
-      document.getElementById("btnCancel").addEventListener("click", closeModal);
-      document.getElementById("btnToday").addEventListener("click", () => {
-        const wrap = document.getElementById("boardWrap");
-        wrap.scrollTo({ top: Math.max(0, 6 * ROW_H), behavior: "smooth" });
-      });
-      document.getElementById("btnReset").addEventListener("click", () => {
-        if (confirm("기본 시간표로 되돌릴까요?")) {
-          events = DEFAULT_EVENTS.slice();
-          saveEvents();
-          render();
-        }
-      });
-
-      document.getElementById("btnSave").addEventListener("click", () => {
-        const name = document.getElementById("evName").value.trim();
-        if (!name) {
-          alert("수업 이름을 입력해 주세요.");
-          return;
-        }
-        const day = Number(document.getElementById("evDay").value);
-        const start = Number(document.getElementById("evStart").value);
-        const span = Math.min(Number(document.getElementById("evSpan").value), SLOTS.length - start);
-
-        if (editingId) {
-          events = events.map((ev) => ev.id === editingId ? { ...ev, name, day, start, span, color: selectedColor } : ev);
-        } else {
-          events.push({ id: String(Date.now()), name, day, start, span, color: selectedColor });
-        }
-        saveEvents();
-        closeModal();
-        render();
-      });
-
-      document.getElementById("btnDelete").addEventListener("click", () => {
-        if (!editingId) return;
-        events = events.filter((ev) => ev.id !== editingId);
-        saveEvents();
-        closeModal();
-        render();
-      });
-
-      window.addEventListener("resize", render);
-      initFormControls();
-      render();
-    })();
-  </script>
-</body>
-</html>
+  <!-- 2. 학생별 요일·시간 일괄 배정 모달 -->
+  <div class="modal-backdrop" id="batchModal">
+    <div class="modal">
+      <h3>요일별 시간 일괄 배정</h3>
+      <div class="row-2">
+        <label>학생 선택
+          <select id="batchStudent"></select>
+        </label>
+        <label>수업 구분
+          <select id="batchKind">
+            <option value="regular">정규수업</option>
+            <option value="makeup">보강</option>
+          </select>
+        </label>
+      </div>
+      <div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">색상 선택 (배경 대비 고채도 20색)</div>
+        <div class="palette" id="batchPalette"></div>
+      </div>
+      <div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">요일별 체크 및 시간
