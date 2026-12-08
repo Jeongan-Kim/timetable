@@ -437,4 +437,705 @@
       { hex: "#7db2ff", name: "코발트블루" },
       { hex: "#9c9bff", name: "라벤더블루" },
       { hex: "#be8cff", name: "소프트퍼플" },
-      { hex: "#e484ff", name: "
+      { hex: "#e484ff", name: "오키드바이올렛" },
+      { hex: "#ff7ce0", name: "핫핑크" },
+      { hex: "#ff9ec2", name: "체리블라썸" },
+      { hex: "#ffc285", name: "살구베이지" },
+      { hex: "#d9e673", name: "올리브라임" },
+      { hex: "#8ce6c3", name: "제이드그린" },
+      { hex: "#8cc7ff", name: "아이스블루" },
+      { hex: "#c6d0e8", name: "실버블루" }
+    ];
+
+    const DEFAULT_STUDENTS = [
+      { id: "s1", name: "이효민", color: COLORS[0].hex },
+      { id: "s2", name: "박세인", color: COLORS[3].hex },
+      { id: "s3", name: "이승미", color: COLORS[5].hex },
+      { id: "s4", name: "도현", color: COLORS[8].hex }
+    ];
+
+    const DEFAULT_EVENTS = [
+      { id: "e1", studentId: "s1", name: "이효민", kind: "regular", day: 0, startSlot: 12, span: 3, color: COLORS[0].hex },
+      { id: "e2", studentId: "s1", name: "이효민", kind: "regular", day: 2, startSlot: 13, span: 2, color: COLORS[0].hex },
+      { id: "e3", studentId: "s2", name: "박세인", kind: "regular", day: 1, startSlot: 18, span: 3, color: COLORS[3].hex },
+      { id: "e4", studentId: "s2", name: "박세인", kind: "regular", day: 3, startSlot: 18, span: 2, color: COLORS[3].hex },
+      { id: "e5", studentId: "s3", name: "이승미", kind: "regular", day: 1, startSlot: 16, span: 2, color: COLORS[5].hex },
+      { id: "e6", studentId: "s4", name: "도현", kind: "regular", day: 2, startSlot: 17, span: 3, color: COLORS[8].hex }
+    ];
+
+    function toArray(val) {
+      if (!val) return [];
+      if (Array.isArray(val)) return val.filter(Boolean);
+      return Object.values(val).filter(Boolean);
+    }
+
+    function migrateLegacyToV2(legacyObj) {
+      const students = toArray(legacyObj?.students);
+      const events = toArray(legacyObj?.events);
+      const startHour = typeof legacyObj?.startHour === "number" ? legacyObj.startHour : 9;
+      const endHour = typeof legacyObj?.endHour === "number" ? legacyObj.endHour : 25;
+
+      return {
+        activeId: "tt_main",
+        students: students.length ? students : JSON.parse(JSON.stringify(DEFAULT_STUDENTS)),
+        timetables: [
+          {
+            id: "tt_main",
+            name: "기본 시간표",
+            startHour,
+            endHour,
+            events: events.length ? events : JSON.parse(JSON.stringify(DEFAULT_EVENTS))
+          }
+        ]
+      };
+    }
+
+    function normalizeV2(raw) {
+      if (!raw || typeof raw !== "object") return migrateLegacyToV2(null);
+      if (!raw.timetables && (raw.events || raw.students)) {
+        return migrateLegacyToV2(raw);
+      }
+      const students = toArray(raw.students);
+      const timetables = toArray(raw.timetables).map((tt, i) => ({
+        id: tt.id || `tt_${i + 1}`,
+        name: tt.name || `시간표 ${i + 1}`,
+        startHour: typeof tt.startHour === "number" ? tt.startHour : 9,
+        endHour: typeof tt.endHour === "number" ? tt.endHour : 25,
+        events: toArray(tt.events)
+      }));
+
+      const safeTimetables = timetables.length
+        ? timetables
+        : [{ id: "tt_main", name: "기본 시간표", startHour: 9, endHour: 25, events: JSON.parse(JSON.stringify(DEFAULT_EVENTS)) }];
+
+      const activeId = safeTimetables.some((t) => t.id === raw.activeId) ? raw.activeId : safeTimetables[0].id;
+
+      return {
+        activeId,
+        students: students.length ? students : JSON.parse(JSON.stringify(DEFAULT_STUDENTS)),
+        timetables: safeTimetables
+      };
+    }
+
+    function loadInitialLocal() {
+      try {
+        const v2Raw = localStorage.getItem(V2_STORE_KEY);
+        if (v2Raw) return normalizeV2(JSON.parse(v2Raw));
+        const legacyRaw = localStorage.getItem(LEGACY_STORE_KEY);
+        if (legacyRaw) return migrateLegacyToV2(JSON.parse(legacyRaw));
+      } catch (e) {}
+      return migrateLegacyToV2(null);
+    }
+
+    let appData = loadInitialLocal();
+    let editingEventId = null;
+    let batchColor = COLORS[0].hex;
+    let editColor = COLORS[0].hex;
+    let v2DbRef = null;
+    let isRemoteUpdating = false;
+
+    const syncStatusEl = document.getElementById("syncStatus");
+
+    function getActiveTimetable() {
+      return appData.timetables.find((t) => t.id === appData.activeId) || appData.timetables[0];
+    }
+
+    function persistAll() {
+      try { localStorage.setItem(V2_STORE_KEY, JSON.stringify(appData)); } catch (e) {}
+      if (v2DbRef && !isRemoteUpdating) {
+        set(v2DbRef, appData).catch(() => {
+          syncStatusEl.textContent = "● DB 저장 확인 필요";
+          syncStatusEl.style.color = "#ff8b9e";
+        });
+      }
+    }
+
+    try {
+      const app = initializeApp(firebaseConfig);
+      const db = getDatabase(app);
+      v2DbRef = ref(db, V2_DB_PATH);
+      const legacyDbRef = ref(db, LEGACY_DB_PATH);
+
+      get(v2DbRef).then(async (snap) => {
+        if (!snap.exists()) {
+          const legacySnap = await get(legacyDbRef);
+          const migrated = legacySnap.exists() ? migrateLegacyToV2(legacySnap.val()) : appData;
+          appData = migrated;
+          await set(v2DbRef, appData);
+          renderTimetableSelect();
+          renderGrid();
+        }
+      }).catch(() => {});
+
+      onValue(v2DbRef, (snap) => {
+        if (snap.exists()) {
+          isRemoteUpdating = true;
+          appData = normalizeV2(snap.val());
+          try { localStorage.setItem(V2_STORE_KEY, JSON.stringify(appData)); } catch (e) {}
+          renderTimetableSelect();
+          renderGrid();
+          isRemoteUpdating = false;
+        }
+        syncStatusEl.textContent = "● 실시간 동기화 중";
+        syncStatusEl.style.color = "#7ef0a8";
+      }, () => {
+        syncStatusEl.textContent = "● 규칙/연결 확인 필요";
+        syncStatusEl.style.color = "#ffd15c";
+      });
+    } catch (e) {
+      syncStatusEl.textContent = "● 로컬 모드";
+      syncStatusEl.style.color = "#9aa5bc";
+    }
+
+    function slotToLabel(slotIdx) {
+      const mins = slotIdx * 30;
+      const hh = String(Math.floor(mins / 60) % 24).padStart(2, "0");
+      const mm = String(mins % 60).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+
+    function getVisibleSlots(tt = getActiveTimetable()) {
+      const startSlot = tt.startHour * 2;
+      const endSlot = Math.max(startSlot + 2, tt.endHour * 2);
+      const list = [];
+      for (let s = startSlot; s < endSlot; s++) list.push(s);
+      return list;
+    }
+
+    function getTodayIndex() {
+      const d = new Date().getDay();
+      return d === 0 ? 6 : d - 1;
+    }
+
+    function computeOverlapLayout(dayEvents) {
+      const sorted = dayEvents.slice().sort((a, b) => {
+        if (a.startSlot !== b.startSlot) return a.startSlot - b.startSlot;
+        return b.span - a.span;
+      });
+
+      const layoutMap = new Map();
+      const clusters = [];
+
+      sorted.forEach((ev) => {
+        const evStart = ev.startSlot;
+        const evEnd = ev.startSlot + ev.span;
+        let placedCluster = null;
+
+        for (const cl of clusters) {
+          const overlapsAny = cl.items.some((item) => {
+            const iStart = item.startSlot;
+            const iEnd = item.startSlot + item.span;
+            return evStart < iEnd && evEnd > iStart;
+          });
+          if (overlapsAny) {
+            placedCluster = cl;
+            break;
+          }
+        }
+
+        if (!placedCluster) {
+          placedCluster = { items: [ev], maxEnd: evEnd };
+          clusters.push(placedCluster);
+        } else {
+          placedCluster.items.push(ev);
+          placedCluster.maxEnd = Math.max(placedCluster.maxEnd, evEnd);
+        }
+      });
+
+      clusters.forEach((cl) => {
+        const lanesEnd = [];
+        const itemLane = new Map();
+
+        cl.items.forEach((item) => {
+          let assigned = -1;
+          for (let l = 0; l < lanesEnd.length; l++) {
+            if (lanesEnd[l] <= item.startSlot) {
+              assigned = l;
+              lanesEnd[l] = item.startSlot + item.span;
+              break;
+            }
+          }
+          if (assigned === -1) {
+            assigned = lanesEnd.length;
+            lanesEnd.push(item.startSlot + item.span);
+          }
+          itemLane.set(item.id, assigned);
+        });
+
+        const totalCols = Math.max(1, lanesEnd.length);
+        cl.items.forEach((item) => {
+          layoutMap.set(item.id, {
+            colIndex: itemLane.get(item.id),
+            totalCols
+          });
+        });
+      });
+
+      return layoutMap;
+    }
+
+    function renderTimetableSelect() {
+      const sel = document.getElementById("timetableSelect");
+      sel.innerHTML = appData.timetables
+        .map((tt) => `<option value="${tt.id}" ${tt.id === appData.activeId ? "selected" : ""}>${tt.name}</option>`)
+        .join("");
+    }
+
+    document.getElementById("timetableSelect").addEventListener("change", (e) => {
+      appData.activeId = e.target.value;
+      persistAll();
+      renderGrid();
+    });
+
+    function renderGrid() {
+      const tt = getActiveTimetable();
+      const grid = document.getElementById("grid");
+      grid.innerHTML = "";
+      const slots = getVisibleSlots(tt);
+      const firstSlot = slots[0];
+      const todayIdx = getTodayIndex();
+
+      const corner = document.createElement("div");
+      corner.className = "corner";
+      corner.textContent = "시간";
+      grid.appendChild(corner);
+
+      DAYS.forEach((day, idx) => {
+        const hdr = document.createElement("div");
+        hdr.className = "day-hdr" + (idx === todayIdx ? " today" : "");
+        hdr.textContent = day;
+        grid.appendChild(hdr);
+      });
+
+      slots.forEach((slotIdx) => {
+        const isHourStart = slotIdx % 2 === 1;
+        const lbl = document.createElement("div");
+        lbl.className = "time-lbl" + (isHourStart ? " hour-start" : "");
+        lbl.textContent = slotToLabel(slotIdx);
+        grid.appendChild(lbl);
+
+        DAYS.forEach((_, dayIdx) => {
+          const cell = document.createElement("div");
+          cell.className = "cell" + (dayIdx === todayIdx ? " today-col" : "") + (isHourStart ? " hour-start" : "");
+          cell.addEventListener("click", () => openBatchModal(dayIdx, slotIdx));
+          grid.appendChild(cell);
+        });
+      });
+
+      requestAnimationFrame(() => {
+        const dayColW = (grid.scrollWidth - LEFT_W) / 7;
+
+        for (let d = 0; d < 7; d++) {
+          const dayEvents = tt.events.filter((e) => e.day === d);
+          const layoutMap = computeOverlapLayout(dayEvents);
+
+          dayEvents.forEach((ev) => {
+            const relStart = ev.startSlot - firstSlot;
+            if (relStart + ev.span <= 0 || relStart >= slots.length) return;
+            const clippedStart = Math.max(0, relStart);
+            const clippedSpan = Math.min(slots.length - clippedStart, ev.span - (clippedStart - relStart));
+            if (clippedSpan <= 0) return;
+
+            const { colIndex, totalCols } = layoutMap.get(ev.id) || { colIndex: 0, totalCols: 1 };
+            const subW = dayColW / totalCols;
+            const leftPx = LEFT_W + d * dayColW + colIndex * subW + 1.5;
+            const widthPx = Math.max(18, subW - 3);
+
+            const el = document.createElement("div");
+            el.className = "event-block" + (totalCols > 1 ? " overlap" : "");
+            el.style.background = ev.color || COLORS[0].hex;
+            el.style.left = leftPx + "px";
+            el.style.width = widthPx + "px";
+            el.style.top = (HDR_H + clippedStart * ROW_H + 1) + "px";
+            el.style.height = Math.max(22, clippedSpan * ROW_H - 2) + "px";
+            el.title = `${ev.name}${ev.kind === "makeup" ? " (보강)" : ""} · ${slotToLabel(ev.startSlot)}`;
+
+            if (ev.kind === "makeup" && widthPx >= 46) {
+              const badge = document.createElement("span");
+              badge.className = "badge-makeup";
+              badge.textContent = "보강";
+              el.appendChild(badge);
+            }
+            const nameSpan = document.createElement("span");
+            nameSpan.textContent = ev.name;
+            el.appendChild(nameSpan);
+
+            el.addEventListener("click", (e) => {
+              e.stopPropagation();
+              openEditModal(ev.id);
+            });
+            grid.appendChild(el);
+          });
+        }
+
+        const now = new Date();
+        const nowSlotFloat = now.getHours() * 2 + now.getMinutes() / 30;
+        const relNow = nowSlotFloat - firstSlot;
+        if (relNow >= 0 && relNow <= slots.length) {
+          const bar = document.createElement("div");
+          bar.className = "now-bar";
+          bar.style.top = (HDR_H + relNow * ROW_H) + "px";
+          grid.appendChild(bar);
+        }
+      });
+    }
+
+    function buildPalette(containerEl, initialHex, onSelect) {
+      containerEl.innerHTML = "";
+      COLORS.forEach((c) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "swatch" + (c.hex === initialHex ? " selected" : "");
+        btn.style.background = c.hex;
+        btn.title = c.name;
+        btn.addEventListener("click", () => {
+          containerEl.querySelectorAll(".swatch").forEach((s) => s.classList.remove("selected"));
+          btn.classList.add("selected");
+          onSelect(c.hex);
+        });
+        containerEl.appendChild(btn);
+      });
+    }
+
+    function openTimetableModal() {
+      renderTimetableList();
+      document.getElementById("timetableModal").classList.add("open");
+    }
+
+    function renderTimetableList() {
+      const list = document.getElementById("timetableList");
+      list.innerHTML = "";
+      appData.timetables.forEach((tt) => {
+        const isActive = tt.id === appData.activeId;
+        const row = document.createElement("div");
+        row.className = "list-item";
+        row.innerHTML = `
+          <div class="list-meta">
+            <span>${tt.name}</span>
+            ${isActive ? `<span class="active-pill">사용 중</span>` : ""}
+            <span class="hint">(${tt.events.length}개 일정)</span>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            ${!isActive ? `<button type="button" class="primary btn-switch">전환</button>` : ""}
+            <button type="button" class="btn-rename">이름변경</button>
+            ${appData.timetables.length > 1 ? `<button type="button" class="danger btn-del-tt">삭제</button>` : ""}
+          </div>
+        `;
+        const switchBtn = row.querySelector(".btn-switch");
+        if (switchBtn) {
+          switchBtn.addEventListener("click", () => {
+            appData.activeId = tt.id;
+            persistAll();
+            renderTimetableSelect();
+            renderTimetableList();
+            renderGrid();
+          });
+        }
+        row.querySelector(".btn-rename").addEventListener("click", () => {
+          const nextName = prompt("새 시간표 이름을 입력하세요.", tt.name);
+          if (!nextName || !nextName.trim()) return;
+          tt.name = nextName.trim();
+          persistAll();
+          renderTimetableSelect();
+          renderTimetableList();
+        });
+        const delBtn = row.querySelector(".btn-del-tt");
+        if (delBtn) {
+          delBtn.addEventListener("click", () => {
+            if (!confirm(`'${tt.name}' 시간표를 삭제할까요?`)) return;
+            appData.timetables = appData.timetables.filter((x) => x.id !== tt.id);
+            if (appData.activeId === tt.id) {
+              appData.activeId = appData.timetables[0].id;
+            }
+            persistAll();
+            renderTimetableSelect();
+            renderTimetableList();
+            renderGrid();
+          });
+        }
+        list.appendChild(row);
+      });
+    }
+
+    document.getElementById("btnTimetables").addEventListener("click", openTimetableModal);
+    document.getElementById("btnCloseTimetable").addEventListener("click", () => {
+      document.getElementById("timetableModal").classList.remove("open");
+    });
+    document.getElementById("btnAddTimetable").addEventListener("click", () => {
+      const input = document.getElementById("newTimetableName");
+      const name = input.value.trim();
+      if (!name) return alert("시간표 이름을 입력해 주세요.");
+      const mode = document.getElementById("newTimetableMode").value;
+      const current = getActiveTimetable();
+      const newId = "tt_" + Date.now();
+      const newTt = {
+        id: newId,
+        name,
+        startHour: current.startHour,
+        endHour: current.endHour,
+        events: mode === "copy" ? JSON.parse(JSON.stringify(current.events)) : []
+      };
+      appData.timetables.push(newTt);
+      appData.activeId = newId;
+      input.value = "";
+      persistAll();
+      renderTimetableSelect();
+      renderTimetableList();
+      renderGrid();
+    });
+
+    function openStudentModal() {
+      const sel = document.getElementById("newStudentColor");
+      sel.innerHTML = COLORS.map((c) => `<option value="${c.hex}">${c.name}</option>`).join("");
+      renderStudentList();
+      document.getElementById("studentModal").classList.add("open");
+    }
+
+    function renderStudentList() {
+      const list = document.getElementById("studentList");
+      list.innerHTML = "";
+      if (!appData.students.length) {
+        list.innerHTML = `<div class="hint">등록된 학생이 없습니다. 위에서 학생을 추가해 보세요.</div>`;
+        return;
+      }
+      appData.students.forEach((st) => {
+        const totalCount = appData.timetables.reduce(
+          (sum, tt) => sum + tt.events.filter((e) => e.studentId === st.id || e.name === st.name).length,
+          0
+        );
+        const row = document.createElement("div");
+        row.className = "list-item";
+        row.innerHTML = `
+          <div class="list-meta">
+            <span class="dot" style="background:${st.color}"></span>
+            <span>${st.name}</span>
+            <span class="hint">(전체 ${totalCount}개 일정)</span>
+          </div>
+          <button type="button" class="danger">삭제(일괄)</button>
+        `;
+        row.querySelector("button").addEventListener("click", () => {
+          if (!confirm(`'${st.name}' 학생과 모든 시간표의 관련 일정(${totalCount}개)을 삭제할까요?`)) return;
+          appData.timetables.forEach((tt) => {
+            tt.events = tt.events.filter((e) => e.studentId !== st.id && e.name !== st.name);
+          });
+          appData.students = appData.students.filter((s) => s.id !== st.id);
+          persistAll();
+          renderStudentList();
+          renderGrid();
+        });
+        list.appendChild(row);
+      });
+    }
+
+    document.getElementById("btnStudents").addEventListener("click", openStudentModal);
+    document.getElementById("btnCloseStudent").addEventListener("click", () => {
+      document.getElementById("studentModal").classList.remove("open");
+    });
+    document.getElementById("btnAddStudent").addEventListener("click", () => {
+      const input = document.getElementById("newStudentName");
+      const name = input.value.trim();
+      const color = document.getElementById("newStudentColor").value;
+      if (!name) return alert("학생 이름을 입력해 주세요.");
+      if (appData.students.some((s) => s.name === name)) return alert("이미 등록된 학생 이름입니다.");
+      appData.students.push({ id: "s_" + Date.now(), name, color });
+      input.value = "";
+      persistAll();
+      renderStudentList();
+    });
+
+    function openBatchModal(preDay = null, preSlot = null) {
+      if (!appData.students.length) {
+        alert("먼저 '학생 관리'에서 학생을 추가해 주세요.");
+        openStudentModal();
+        return;
+      }
+      const stuSel = document.getElementById("batchStudent");
+      stuSel.innerHTML = appData.students.map((s) => `<option value="${s.id}">${s.name}</option>`).join("");
+
+      batchColor = appData.students[0].color || COLORS[0].hex;
+      stuSel.onchange = () => {
+        const found = appData.students.find((s) => s.id === stuSel.value);
+        if (found && found.color) {
+          batchColor = found.color;
+          buildPalette(document.getElementById("batchPalette"), batchColor, (hex) => (batchColor = hex));
+        }
+      };
+
+      buildPalette(document.getElementById("batchPalette"), batchColor, (hex) => (batchColor = hex));
+
+      const tt = getActiveTimetable();
+      const slots = getVisibleSlots(tt);
+      const defaultSlot = preSlot !== null ? preSlot : 36;
+      const rowsWrap = document.getElementById("batchDayRows");
+      rowsWrap.innerHTML = "";
+
+      DAYS.forEach((dayName, dIdx) => {
+        const row = document.createElement("div");
+        row.className = "day-row";
+        const checked = preDay === dIdx;
+        const slotOptions = slots
+          .map((sl) => `<option value="${sl}" ${sl === defaultSlot ? "selected" : ""}>${slotToLabel(sl)}</option>`)
+          .join("");
+
+        row.innerHTML = `
+          <label class="day-check">
+            <input type="checkbox" class="b-chk" data-day="${dIdx}" ${checked ? "checked" : ""} />
+            <span>${dayName}</span>
+          </label>
+          <select class="b-start" data-day="${dIdx}">${slotOptions}</select>
+          <select class="b-span" data-day="${dIdx}">
+            <option value="1">30분 (1칸)</option>
+            <option value="2" selected>1시간 (2칸)</option>
+            <option value="3">1시간 30분 (3칸)</option>
+            <option value="4">2시간 (4칸)</option>
+            <option value="5">2시간 30분 (5칸)</option>
+            <option value="6">3시간 (6칸)</option>
+          </select>
+        `;
+        rowsWrap.appendChild(row);
+      });
+
+      document.getElementById("batchModal").classList.add("open");
+    }
+
+    document.getElementById("btnBatch").addEventListener("click", () => openBatchModal());
+    document.getElementById("btnCancelBatch").addEventListener("click", () => {
+      document.getElementById("batchModal").classList.remove("open");
+    });
+
+    document.getElementById("btnSaveBatch").addEventListener("click", () => {
+      const studentId = document.getElementById("batchStudent").value;
+      const student = appData.students.find((s) => s.id === studentId);
+      if (!student) return;
+      const kind = document.getElementById("batchKind").value;
+      const checkedBoxes = Array.from(document.querySelectorAll(".b-chk:checked"));
+      if (!checkedBoxes.length) return alert("배정할 요일을 하나 이상 선택해 주세요.");
+
+      const tt = getActiveTimetable();
+      checkedBoxes.forEach((chk, idx) => {
+        const dIdx = Number(chk.dataset.day);
+        const startSlot = Number(document.querySelector(`.b-start[data-day="${dIdx}"]`).value);
+        const span = Number(document.querySelector(`.b-span[data-day="${dIdx}"]`).value);
+        tt.events.push({
+          id: "ev_" + Date.now() + "_" + idx + "_" + Math.random().toString(36).slice(2, 6),
+          studentId: student.id,
+          name: student.name,
+          kind,
+          day: dIdx,
+          startSlot,
+          span,
+          color: batchColor
+        });
+      });
+
+      persistAll();
+      document.getElementById("batchModal").classList.remove("open");
+      renderGrid();
+    });
+
+    function openEditModal(evId) {
+      const tt = getActiveTimetable();
+      const ev = tt.events.find((x) => x.id === evId);
+      if (!ev) return;
+      editingEventId = evId;
+      editColor = ev.color || COLORS[0].hex;
+
+      document.getElementById("editName").value = ev.name;
+      document.getElementById("editKind").value = ev.kind || "regular";
+
+      const daySel = document.getElementById("editDay");
+      daySel.innerHTML = DAYS.map((d, i) => `<option value="${i}" ${i === ev.day ? "selected" : ""}>${d}요일</option>`).join("");
+
+      const startSel = document.getElementById("editStart");
+      const slots = getVisibleSlots(tt);
+      const candidateSlots = slots.includes(ev.startSlot) ? slots : [ev.startSlot, ...slots].sort((a, b) => a - b);
+      startSel.innerHTML = candidateSlots
+        .map((sl) => `<option value="${sl}" ${sl === ev.startSlot ? "selected" : ""}>${slotToLabel(sl)}</option>`)
+        .join("");
+
+      document.getElementById("editSpan").value = String(ev.span || 2);
+      buildPalette(document.getElementById("editPalette"), editColor, (hex) => (editColor = hex));
+      document.getElementById("editModal").classList.add("open");
+    }
+
+    document.getElementById("btnCancelEdit").addEventListener("click", () => {
+      document.getElementById("editModal").classList.remove("open");
+      editingEventId = null;
+    });
+
+    document.getElementById("btnSaveEdit").addEventListener("click", () => {
+      if (!editingEventId) return;
+      const name = document.getElementById("editName").value.trim();
+      if (!name) return alert("이름을 입력해 주세요.");
+      const kind = document.getElementById("editKind").value;
+      const day = Number(document.getElementById("editDay").value);
+      const startSlot = Number(document.getElementById("editStart").value);
+      const span = Number(document.getElementById("editSpan").value);
+
+      const tt = getActiveTimetable();
+      tt.events = tt.events.map((ev) =>
+        ev.id === editingEventId ? { ...ev, name, kind, day, startSlot, span, color: editColor } : ev
+      );
+      persistAll();
+      document.getElementById("editModal").classList.remove("open");
+      editingEventId = null;
+      renderGrid();
+    });
+
+    document.getElementById("btnDeleteEvent").addEventListener("click", () => {
+      if (!editingEventId) return;
+      const tt = getActiveTimetable();
+      tt.events = tt.events.filter((ev) => ev.id !== editingEventId);
+      persistAll();
+      document.getElementById("editModal").classList.remove("open");
+      editingEventId = null;
+      renderGrid();
+    });
+
+    document.getElementById("btnTimeRange").addEventListener("click", () => {
+      const tt = getActiveTimetable();
+      const sSel = document.getElementById("cfgStartHour");
+      const eSel = document.getElementById("cfgEndHour");
+      sSel.innerHTML = "";
+      eSel.innerHTML = "";
+
+      for (let h = 0; h <= 23; h++) {
+        const label = h < 12 ? `오전 ${h === 0 ? 12 : h}시` : h === 12 ? "오후 12시" : `오후 ${h - 12}시`;
+        sSel.innerHTML += `<option value="${h}" ${h === tt.startHour ? "selected" : ""}>${label}</option>`;
+      }
+      for (let h = 1; h <= 26; h++) {
+        const mod = h % 24;
+        const nextDayPrefix = h >= 24 ? "익일 " : "";
+        const label = nextDayPrefix + (mod === 0 ? "자정 0시" : mod < 12 ? `오전 ${mod}시` : mod === 12 ? "오후 12시" : `오후 ${mod - 12}시`);
+        eSel.innerHTML += `<option value="${h}" ${h === tt.endHour ? "selected" : ""}>${label}</option>`;
+      }
+      document.getElementById("timeModal").classList.add("open");
+    });
+
+    document.getElementById("btnCancelTime").addEventListener("click", () => {
+      document.getElementById("timeModal").classList.remove("open");
+    });
+
+    document.getElementById("btnSaveTime").addEventListener("click", () => {
+      const startHour = Number(document.getElementById("cfgStartHour").value);
+      const endHour = Number(document.getElementById("cfgEndHour").value);
+      if (endHour <= startHour) return alert("종료 시간은 시작 시간보다 늦어야 합니다.");
+      const tt = getActiveTimetable();
+      tt.startHour = startHour;
+      tt.endHour = endHour;
+      persistAll();
+      document.getElementById("timeModal").classList.remove("open");
+      renderGrid();
+    });
+
+    document.getElementById("btnToday").addEventListener("click", () => {
+      const wrap = document.getElementById("boardWrap");
+      wrap.scrollTo({ top: Math.max(0, 6 * ROW_H), behavior: "smooth" });
+    });
+
+    window.addEventListener("resize", renderGrid);
+    renderTimetableSelect();
+    renderGrid();
+  </script>
+</body>
+</html>
